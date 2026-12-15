@@ -20,7 +20,7 @@ const paceLabel = (distance,seconds) => {
   return `${Math.floor(rounded/60)}′${String(rounded%60).padStart(2,'0')}″ /km`;
 };
 const initial = () => ({version:1, categories:[{id:'daily',name:'일상화'},{id:'run',name:'러닝화'}], shoes:[]});
-let state = initial(), selected = 'all', db, toastTimer;
+let state = initial(), selected = 'all', searchQuery = '', sortMode = 'recent', summaryMonth = today().slice(0,7), db, toastTimer;
 
 function openDb(){
   return new Promise((resolve,reject) => {
@@ -80,18 +80,50 @@ function render(){
   ).join('')+'<button type="button" class="chip" id="addCategory">＋ 분류</button>';
   $('filters').querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{selected=b.dataset.filter;render();});
   $('addCategory').onclick=()=>categoryForm();
-  const shoes=state.shoes.filter(s=>selected==='all'||s.category===selected);
+  const query=searchQuery.trim().toLocaleLowerCase('ko-KR');
+  const shoes=state.shoes.filter(s=>(selected==='all'||s.category===selected)&&
+    (!query||[s.brand,s.model,s.nickname,s.color,s.notes,s.seller,category(s.category)].some(v=>String(v||'').toLocaleLowerCase('ko-KR').includes(query))));
+  if(sortMode==='name')shoes.sort((a,b)=>title(a).localeCompare(title(b),'ko-KR'));
+  if(sortMode==='distance')shoes.sort((a,b)=>(b.category==='run'?total(b):0)-(a.category==='run'?total(a):0));
+  if(sortMode==='purchase')shoes.sort((a,b)=>String(b.purchaseDate||'').localeCompare(String(a.purchaseDate||'')));
   $('shoeGrid').innerHTML=shoes.length ? shoes.map(s=>
     `<button class="shoe-card" type="button" data-shoe="${esc(s.id)}">${photo(s)}
       <div class="card-body"><span class="tag">${esc(category(s.category))}</span>
       <h3>${esc(title(s))}</h3><div class="muted">${esc([s.brand,s.nickname?s.model:''].filter(Boolean).join(' · '))}</div>
       ${s.category==='run'?progress(s):''}</div></button>`
-  ).join('') : `<div class="empty"><img class="empty-icon" src="./icon.svg" alt="">
+  ).join('') : query?`<div class="empty"><h3>검색 결과가 없어요</h3><p>다른 검색어 또는 분류로 찾아보세요.</p>
+    <button class="secondary" id="clearSearch" type="button">검색 초기화</button></div>` : `<div class="empty"><img class="empty-icon" src="./icon.svg" alt="">
     <h3>${selected==='all'?'아직 등록한 신발이 없어요':'이 분류에 등록한 신발이 없어요'}</h3>
     <p>사진이나 모델명으로 첫 신발을 등록해 보세요.</p>
     <button class="primary" id="emptyAdd" type="button">＋ 첫 신발 등록</button></div>`;
   $('shoeGrid').querySelectorAll('[data-shoe]').forEach(b=>b.onclick=()=>detail(b.dataset.shoe));
   if($('emptyAdd')) $('emptyAdd').onclick=()=>shoeForm();
+  if($('clearSearch'))$('clearSearch').onclick=()=>{searchQuery='';selected='all';$('shoeSearch').value='';render();};
+  renderSummary();
+}
+function renderSummary(){
+  const runners=state.shoes.filter(s=>s.category==='run');
+  $('runSummary').hidden=!runners.length;
+  const rows=runners.map(shoe=>{
+    const entries=(shoe.entries||[]).filter(e=>String(e.date||'').startsWith(summaryMonth));
+    return {shoe,entries,distance:num(entries.reduce((a,e)=>a+(Number(e.distance)||0),0))};
+  }).filter(row=>row.distance>0).sort((a,b)=>b.distance-a.distance);
+  const distance=num(rows.reduce((a,r)=>a+r.distance,0));
+  const entries=rows.flatMap(r=>r.entries);
+  const timed=entries.filter(e=>Number(e.distance)>0&&Number(e.durationSec)>0);
+  const timedDistance=timed.reduce((a,e)=>a+Number(e.distance),0);
+  const seconds=timed.reduce((a,e)=>a+Number(e.durationSec),0);
+  $('summaryContent').innerHTML=rows.length?`<div class="summary-stats">
+      <div class="summary-stat"><span>월 누적 거리</span><b>${km(distance)} km</b></div>
+      <div class="summary-stat"><span>거리 기록</span><b>${entries.length}건</b></div>
+      <div class="summary-stat"><span>평균 페이스</span><b>${timedDistance?paceLabel(timedDistance,seconds):'—'}</b></div>
+    </div><p class="hint">평균 페이스는 시간과 거리가 있는 기록만 사용해요.</p>
+    <h3 class="subhead">신발별 거리</h3>${rows.map(({shoe,distance:d})=>
+      `<button type="button" class="summary-shoe" data-summary-shoe="${esc(shoe.id)}">
+        <div class="entry-top"><b>${esc(title(shoe))}</b><span>${km(d)} km</span></div>
+        <div class="progress"><i style="width:${d/distance*100}%"></i></div></button>`).join('')}`
+    :'<p class="muted">선택한 달에 거리 기록이 없어요.</p>';
+  $('summaryContent').querySelectorAll('[data-summary-shoe]').forEach(b=>b.onclick=()=>detail(b.dataset.summaryShoe));
 }
 function show(heading,body){
   content.innerHTML=`<div class="modal-head"><h2>${esc(heading)}</h2><button type="button" class="close" aria-label="닫기">×</button></div><div class="modal-body">${body}</div>`;
@@ -299,14 +331,14 @@ function entryForm(id,activity,entryId){
   const s=state.shoes.find(x=>x.id===id);if(!s)return;
   const e=[...(s.entries||[]),...(s.logs||[])].find(x=>x.id===entryId);
   if(e) activity=e.distance!=null;
-  let image=e?.photo||'',pending=Promise.resolve();
+  let image=e?.photo||'',pending=Promise.resolve(),sourceHash=e?.sourceHash||'',blockedImport=false,importVersion=0;
   show(e?'기록 수정':activity?'러닝 활동 추가':'착용 로그 추가',`<form id="entryForm">
     <div class="fields">${field('날짜','date',e?.date||today(),'type="date" required')}
       ${activity?field('거리 (km)','distance',e?.distance??'','type="number" min="0.01" step="0.01" required'):''}
       ${activity?'<label class="field full">운동 파일 가져오기<input id="fitFile" type="file" accept=".fit,application/octet-stream"><span class="hint">가민·순토에서 내보낸 FIT 기록을 선택하면 날짜와 거리, 시간, 평균 심박을 채워요. 파일은 이 기기에서 읽어요.</span><span class="hint" id="fitStatus" role="status"></span></label>':''}
       ${activity?field('운동 시간 (분)','durationMin',e?.durationSec?num(e.durationSec/60):'','type="number" min="0" step="0.1"'):''}
       ${activity?field('평균 심박 (bpm)','avgHr',e?.avgHr??'','type="number" min="1" max="250" step="1"'):''}
-      <label class="field">종류<select name="type">${options((activity?['조깅','저심박 조깅','장거리','트레일','대회','기타','거리 추가']:['착용','구입','세탁','상태 확인','기타']).map(x=>[x,x]),e?.type||'')}</select></label>
+      <label class="field">종류<select name="type">${options((activity?['조깅','저심박 조깅','장거리','트레일','트랙 러닝','트레드밀','러닝','대회','기타','거리 추가']:['착용','구입','세탁','상태 확인','기타']).map(x=>[x,x]),e?.type||'')}</select></label>
       ${field('장소','place',e?.place,'maxlength="120" full')}
       <label class="field full">메모<textarea name="memo" maxlength="3000" placeholder="착용감이나 다녀온 곳을 남겨요.">${esc(e?.memo)}</textarea></label>
       <label class="field full">사진 (선택)<input id="entryPhoto" type="file" accept="image/*"></label>
@@ -316,18 +348,33 @@ function entryForm(id,activity,entryId){
     ${e?'<button class="danger" type="button" id="deleteEntry">기록 삭제</button>':''}</div></form>`);
   $('backDetail').onclick=()=>detail(id);
   if(activity) $('fitFile').onchange=async()=>{
-    const file=$('fitFile').files[0];if(!file)return;
-    const status=$('fitStatus');status.textContent='FIT 파일을 읽고 있어요…';
+    const file=$('fitFile').files[0],version=++importVersion;
+    const form=$('entryForm'),status=$('fitStatus'),submit=form.querySelector('button.primary');
+    if(!file){blockedImport=false;submit.disabled=false;return;}
+    blockedImport=true;submit.disabled=true;status.textContent='FIT 파일을 읽고 있어요…';
     try{
       const result=await readFitActivity(file);
-      $('entryForm').elements.date.value=result.date;
-      $('entryForm').elements.distance.value=result.distance;
-      $('entryForm').elements.type.value=result.type;
-      $('entryForm').elements.durationMin.value=result.durationMin??'';
-      $('entryForm').elements.avgHr.value=result.avgHr??'';
+      if(version!==importVersion||!form.isConnected)return;
+      const duplicate=findImportedActivity(result.sourceHash,e?.id);
+      if(duplicate){
+        status.textContent=`이미 ${title(duplicate.shoe)}에 등록한 파일이에요. ${duplicate.entry.date} 기록을 확인해 주세요.`;
+        return;
+      }
+      sourceHash=result.sourceHash;
+      form.elements.date.value=result.date;
+      form.elements.distance.value=result.distance;
+      form.elements.type.value=result.type;
+      form.elements.durationMin.value=result.durationMin??'';
+      form.elements.avgHr.value=result.avgHr??'';
       status.textContent=`가져왔어요. ${result.distance} km${result.avgHr? ` · 평균 ${result.avgHr} bpm`:''}. 저장 전에 확인해 주세요.`;
+      blockedImport=false;
     }catch(error){
+      if(version!==importVersion||!form.isConnected)return;
       status.textContent=error.message||'이 FIT 파일을 읽지 못했어요.';
+      blockedImport=false;
+      form.querySelector('#fitFile').value='';
+    }finally{
+      if(version===importVersion)submit.disabled=false;
     }
   };
   $('entryPhoto').onchange=()=>{
@@ -336,13 +383,22 @@ function entryForm(id,activity,entryId){
   };
   if($('clearEntryPhoto')) $('clearEntryPhoto').onclick=()=>{image='';$('entryPreview').hidden=true;$('entryPhoto').value='';};
   $('entryForm').onsubmit=async event=>{
-    event.preventDefault();await pending;
+    event.preventDefault();
+    if(blockedImport){toast('중복 파일을 확인하거나 다른 파일을 선택해 주세요.');return;}
+    await pending;
     const f=Object.fromEntries(new FormData(event.target)), next=copy(), shoe=next.shoes.find(x=>x.id===id);
     const record={id:e?.id||uid(),date:f.date,type:f.type,place:f.place.trim(),memo:f.memo.trim(),photo:image};
     if(activity){
       record.distance=num(f.distance);
+      if(sourceHash){
+        if(findImportedActivity(sourceHash,e?.id)){toast('이미 등록한 운동 파일이에요.');return;}
+        record.sourceHash=sourceHash;
+      }
       if(f.durationMin!=='')record.durationSec=Math.round(Number(f.durationMin)*60);
       if(f.avgHr!=='')record.avgHr=Math.round(Number(f.avgHr));
+      const similar=state.shoes.flatMap(s=>s.entries||[]).find(x=>x.id!==e?.id&&x.date===record.date&&
+        Number(x.distance)>=1&&Math.abs(Number(x.distance)-record.distance)<=0.03);
+      if(similar&&!confirm('같은 날짜에 비슷한 거리의 기록이 있어요. 추가로 저장할까요?'))return;
     }
     shoe.entries=(shoe.entries||[]).filter(x=>x.id!==entryId);
     shoe.logs=(shoe.logs||[]).filter(x=>x.id!==entryId);
@@ -356,6 +412,23 @@ function entryForm(id,activity,entryId){
     shoe.logs=(shoe.logs||[]).filter(x=>x.id!==entryId);
     if(await commit(next,'기록을 삭제했어요.')) detail(id);
   };
+}
+function findImportedActivity(hash,excludeId){
+  if(!hash)return null;
+  for(const shoe of state.shoes){
+    const entry=(shoe.entries||[]).find(e=>e.sourceHash===hash&&e.id!==excludeId);
+    if(entry)return {shoe,entry};
+  }
+  return null;
+}
+async function fileFingerprint(buffer){
+  if(globalThis.crypto?.subtle){
+    const digest=await crypto.subtle.digest('SHA-256',buffer);
+    return 'sha256:'+Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
+  }
+  let hash=2166136261;
+  for(const byte of new Uint8Array(buffer))hash=Math.imul(hash^byte,16777619);
+  return `fnv32:${buffer.byteLength}:${(hash>>>0).toString(16)}`;
 }
 let fitSdkPromise;
 async function readFitActivity(file){
@@ -389,8 +462,8 @@ async function readFitActivity(file){
   const sport=String(selected[0].subSport||selected[0].sport||'').toLowerCase();
   const type=sport.includes('trail')?'트레일':sport.includes('track')?'트랙 러닝':sport.includes('treadmill')?'트레드밀':'러닝';
   return {date:[start.getFullYear(),String(start.getMonth()+1).padStart(2,'0'),String(start.getDate()).padStart(2,'0')].join('-'),
-    distance:km(meters/1000),durationMin:seconds?num(seconds/60):null,
-    avgHr:hrWeight?Math.round(hrWeighted/hrWeight):null,type};
+    distance:num(meters/1000),durationMin:seconds?num(seconds/60):null,
+    avgHr:hrWeight?Math.round(hrWeighted/hrWeight):null,type,sourceHash:await fileFingerprint(bytes)};
 }
 function settings(){
   show('설정과 백업',`<p class="notice">신발 사진과 기록은 이 브라우저의 기기에 저장돼요. 브라우저 데이터를 지우거나 다른 기기로 바꾸기 전에 백업 파일을 내려받아 주세요.</p>
@@ -433,6 +506,10 @@ function settings(){
 }
 $('addShoe').onclick=()=>shoeForm();
 $('settingsBtn').onclick=settings;
+$('shoeSearch').oninput=event=>{searchQuery=event.target.value;render();};
+$('shoeSort').onchange=event=>{sortMode=event.target.value;render();};
+$('summaryMonth').value=summaryMonth;
+$('summaryMonth').onchange=event=>{summaryMonth=event.target.value||today().slice(0,7);renderSummary();};
 async function boot(){
   try{
     db=await openDb();
