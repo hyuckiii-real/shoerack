@@ -7,22 +7,22 @@
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./styles.css">
-  <title>�Ź��� | Shoe Rack</title>
+  <title>신발장 | Shoe Rack</title>
 </head>
 <body>
   <header class="topbar">
     <div class="top-inner">
-      <a class="brand" href="./" aria-label="�Ź��� Ȩ"><img src="./icon.svg" alt=""><span>�Ź��� <small>SHOE RACK</small></span></a>
-      <button class="quiet" id="settingsBtn" type="button">���� �� ���</button>
+      <a class="brand" href="./" aria-label="신발장 홈"><img src="./icon.svg" alt=""><span>신발장 <small>SHOE RACK</small></span></a>
+      <button class="quiet" id="settingsBtn" type="button">설정 · 백업</button>
     </div>
   </header>
   <main class="shell">
     <section class="hero" aria-labelledby="heroTitle">
       <div class="hero-copy">
         <p class="eyebrow">MY SHOE COLLECTION</p>
-        <h1 id="heroTitle">���� �Ź���</h1>
-        <p class="hero-desc">�� �ӷ��� ������ ���԰� ������ ���</p>
-        <div class="stats"><div><strong id="shoeCount">0</strong><span>���� �Ź�</span></div><div><strong id="runDistance">0 km</strong><span>���� ���� �Ÿ�</span></div></div>
+        <h1 id="heroTitle">나의 신발장</h1>
+        <p class="hero-desc">한 켤레씩 모으는 구입과 착용의 기록</p>
+        <div class="stats"><div><strong id="shoeCount">0</strong><span>보유 신발</span></div><div><strong id="runDistance">0 km</strong><span>러닝 누적 거리</span></div></div>
       </div>
       <svg class="hero-art" viewBox="0 0 360 210" aria-hidden="true">
         <defs><linearGradient id="sole" x2="0" y2="1"><stop stop-color="#e9f1dd"/><stop offset="1" stop-color="#a9b7a6"/></linearGradient><linearGradient id="upper" x2="1" y2="1"><stop stop-color="#dcebb5"/><stop offset="1" stop-color="#779966"/></linearGradient></defs>
@@ -37,8 +37,8 @@
       </svg>
     </section>
     <section class="collection" aria-labelledby="collectionTitle">
-      <div class="section-head"><div><p class="eyebrow dark">COLLECTION</p><h2 id="collectionTitle">�� �Ź�</h2></div><button class="primary" id="addShoe" type="button">�� �Ź� ���</button></div>
-      <div class="filters" id="filters" aria-label="�Ź� �з�"></div>
+      <div class="section-head"><div><p class="eyebrow dark">COLLECTION</p><h2 id="collectionTitle">내 신발</h2></div><button class="primary" id="addShoe" type="button">＋ 신발 등록</button></div>
+      <div class="filters" id="filters" aria-label="신발 분류"></div>
       <div id="shoeGrid" class="shoe-grid"></div>
     </section>
   </main>
@@ -47,4 +47,3 @@
   <script type="module" src="./app.js"></script>
 </body>
 </html>
-
