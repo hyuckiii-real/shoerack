@@ -10,6 +10,8 @@ Node.js가 설치된 환경에서 저장소 폴더의 터미널을 열고 node s
 
 PR을 main에 합친 뒤 저장소의 Settings → Pages → Build and deployment에서 GitHub Actions를 선택하세요. Actions 탭의 Deploy to GitHub Pages 워크플로에서 Run workflow를 실행하면 정적 앱이 배포됩니다. 배포 주소는 워크플로의 github-pages 환경에서 확인할 수 있습니다. 워크플로는 수동으로 실행할 때만 배포합니다.
 
+Build Shoe Rack 워크플로는 main과 codex 브랜치의 커밋 또는 main 대상 PR 갱신 시 실행됩니다. JavaScript 구문을 확인하고 정적 웹 파일을 shoerack-web 아티팩트로 묶습니다. Actions 실행 화면에서 다운로드할 수 있습니다.
+
 ## 기능
 
 - 기본 분류인 일상화와 러닝화, 사용자 분류 추가
@@ -22,6 +24,8 @@ PR을 main에 합친 뒤 저장소의 Settings → Pages → Build and deploymen
 - 같은 FIT 파일의 중복 등록 차단과 날짜·거리 기반 중복 안내
 - 신발 검색, 등록순·이름순·누적 거리순·구입일순 정렬
 - 월별 거리, 기록 수, 평균 페이스와 신발별 거리 요약
+- 러닝 용도와 신발 상태를 등록하고 최근 착용일을 참고해 신발 고르기
+- 설정에서 지원 브라우저의 홈 화면 설치 메뉴 안내
 - 일상화 착용 로그와 사진 메모
 - 신발장 JSON 백업 및 복원
 - IndexedDB 저장과 기본 화면 오프라인 캐시
