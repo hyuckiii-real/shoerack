@@ -4,4 +4,3 @@ dialog{width:min(610px,calc(100% - 24px));max-height:90dvh;border:1px solid var(
 @media(max-width:720px){.top-inner{height:60px;padding:0 16px}.shell{padding:14px 14px 40px}.hero{min-height:200px;padding:21px;gap:0}.hero-art{width:35%;margin-right:-12px}.hero-desc{font-size:13px;margin-bottom:13px}.stats{gap:12px}.stats div+div{padding-left:12px}.stats strong{font-size:19px}.shoe-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card-photo{height:125px}.card-body{padding:11px}.card-body h3{font-size:16px}.collection{padding-top:24px}.brand small{display:none}}
 @media(max-width:420px){.hero-art{position:absolute;right:8px;top:20px;width:31%;opacity:.8}.hero h1{font-size:31px}.hero-desc{max-width:200px}.fields{grid-template-columns:1fr}.field.full{grid-column:auto}.section-head h2{font-size:23px}.primary{padding:10px 12px}.modal-body{padding:16px}.modal-head{padding:14px 16px}}
  [hidden]{display:none!important}
-
