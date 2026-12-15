@@ -15,7 +15,9 @@ const durationLabel = seconds => {
 };
 const paceLabel = (distance,seconds) => {
   const pace=Number(seconds)/Number(distance);
-  return Number.isFinite(pace)&&pace>0?`${Math.floor(pace/60)}′${String(Math.round(pace%60)).padStart(2,'0')}″ /km`:'';
+  if(!Number.isFinite(pace)||pace<=0)return '';
+  const rounded=Math.round(pace);
+  return `${Math.floor(rounded/60)}′${String(rounded%60).padStart(2,'0')}″ /km`;
 };
 const initial = () => ({version:1, categories:[{id:'daily',name:'일상화'},{id:'run',name:'러닝화'}], shoes:[]});
 let state = initial(), selected = 'all', db, toastTimer;
