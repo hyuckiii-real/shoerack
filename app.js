@@ -178,12 +178,14 @@ function categoryForm(){
 }
 function shoeForm(id){
   const old=state.shoes.find(s=>s.id===id);
-  let image=old?.photo||'', pending=Promise.resolve();
+  let image=old?.photo||'', pending=Promise.resolve(), photoVersion=0;
   const s=old||{category:selected==='all'?'daily':selected};
   show(old?'신발 수정':'신발 등록',`<form id="shoeForm">
     <div class="fields">
-      <label class="field full">대표 사진<input id="shoePhoto" type="file" accept="image/*"><span class="hint">촬영하거나 갤러리에서 선택해 주세요.</span></label>
-      <div class="field full" id="previewWrap" ${image?'':'hidden'}><img id="preview" class="photo-preview" ${image?`src="${esc(image)}"`:''} alt="대표 사진 미리보기"><div class="row"><button class="text-btn" id="scanPhoto" type="button">사진에서 라벨 읽기</button><button class="text-btn" id="clearPhoto" type="button">사진 지우기</button></div><span class="hint" id="scanStatus">라벨의 영문 글자와 사진의 색상을 읽어 입력을 도와줘요.</span></div>
+      <label class="field full">대표 사진 · 갤러리<input id="shoePhoto" type="file" accept="image/*"><span class="hint">또는 아래에서 카메라로 촬영할 수 있어요.</span></label>
+      <label class="field full">카메라로 촬영<input id="shoeCamera" type="file" accept="image/*" capture="environment"></label>
+      <span class="hint field full" id="photoStatus" role="status"></span>
+      <div class="field full" id="previewWrap" ${image?'':'hidden'}><img id="preview" class="photo-preview" ${image?`src="${esc(image)}"`:''} alt="대표 사진 미리보기"><div class="row"><button class="text-btn" id="scanPhoto" type="button">라벨 글자 읽기</button><button class="text-btn" id="clearPhoto" type="button">사진 지우기</button></div><span class="hint" id="scanStatus" role="status">신발 안쪽 라벨이나 박스의 영문 모델명을 가까이 찍어 주세요. 글자를 읽어 입력을 도와줘요.</span><pre id="scanText" class="notice" hidden></pre></div>
       <label class="field">분류<select name="category" id="shoeCategory">${options(state.categories.map(c=>[c.id,c.name]),s.category)}</select></label>
       ${field('애칭','nickname',s.nickname,'maxlength="60"')}
       ${field('브랜드','brand',s.brand,'maxlength="80"')}
@@ -211,14 +213,28 @@ function shoeForm(id){
   const form=$('shoeForm');
   $('cancelForm').onclick=()=>old?detail(id):modal.close();
   $('shoeCategory').onchange=()=>{$('runFields').hidden=$('shoeCategory').value!=='run';};
-  $('shoePhoto').onchange=()=>{
-    const file=$('shoePhoto').files[0]; if(!file)return;
-    pending=resizePhoto(file).then(data=>{
+  for(const input of [$('shoePhoto'),$('shoeCamera')]) input.onchange=()=>{
+    const file=input.files[0]; if(!file)return;
+    const version=++photoVersion;
+    $('photoStatus').textContent='사진을 불러오고 있어요.';
+    pending=resizePhoto(file).then(async data=>{
+      if(version!==photoVersion || !form.isConnected)return;
       image=data; $('preview').src=data; $('previewWrap').hidden=false;
-      $('scanStatus').textContent='라벨 읽기를 누르면 사진의 글자와 색상을 확인해요.';
-    }).catch(()=>toast('사진을 읽을 수 없어요.'));
+      $('scanText').hidden=true; $('scanText').textContent='';
+      $('photoStatus').textContent='대표 사진을 불러왔어요.';
+      $('scanStatus').textContent='사진의 영문 라벨을 자동으로 확인해요.';
+      const color=await colorHint(data);
+      if(version===photoVersion && form.isConnected){
+        if(!form.elements.color.value) form.elements.color.value=color;
+        scanLabel(data,form);
+      }
+    }).catch(()=>{
+      if(version!==photoVersion || !form.isConnected)return;
+      input.value='';
+      $('photoStatus').textContent='사진을 읽지 못했어요. JPG 또는 PNG 사진으로 다시 시도해 주세요.';
+    });
   };
-  $('clearPhoto').onclick=()=>{image='';$('shoePhoto').value='';$('previewWrap').hidden=true;};
+  $('clearPhoto').onclick=()=>{++photoVersion;image='';$('shoePhoto').value='';$('shoeCamera').value='';$('previewWrap').hidden=true;$('photoStatus').textContent='사진을 지웠어요.';};
   $('scanPhoto').onclick=()=>scanLabel(image,form);
   form.onsubmit=async e=>{
     e.preventDefault(); await pending;
@@ -280,43 +296,70 @@ function colorHint(src){
   });
 }
 let ocrLoad;
+const scans=new WeakMap();
 function loadOcr(){
   if(globalThis.Tesseract) return Promise.resolve(globalThis.Tesseract);
   if(!ocrLoad) ocrLoad=new Promise((resolve,reject)=>{
     const script=document.createElement('script');
-    script.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+    script.src=window.ShoeRackNative
+      ? new URL('./ocr/tesseract.min.js',location.href).href
+      : 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
     script.onload=()=>resolve(globalThis.Tesseract);
     script.onerror=()=>{ocrLoad=null;script.remove();reject(new Error('network'));};
     document.head.append(script);
   });
   return ocrLoad;
 }
+function withTimeout(promise,ms){
+  let timer;
+  return Promise.race([promise,new Promise((_,reject)=>{
+    timer=setTimeout(()=>reject(new Error('timeout')),ms);
+  })]).finally(()=>clearTimeout(timer));
+}
 async function scanLabel(image,form){
   if(!image) return;
-  const button=$('scanPhoto'), status=$('scanStatus');
+  const button=form.querySelector('#scanPhoto'), status=form.querySelector('#scanStatus'), output=form.querySelector('#scanText');
+  const scan=Symbol();
+  scans.set(form,scan);
+  const current=()=>form.isConnected && scans.get(form)===scan && form.querySelector('#preview').getAttribute('src')===image;
   button.disabled=true;
-  status.textContent='색상과 라벨 글자를 읽고 있어요. 처음에는 인식 자료를 내려받아요.';
+  output.hidden=true;
+  status.textContent='라벨 글자를 읽고 있어요. 잠시만 기다려 주세요.';
+  let worker, expired=false;
   try{
-    const color=await colorHint(image);
-    if(!form.elements.color.value) form.elements.color.value=color;
-    const T=await loadOcr();
-    const worker=await T.createWorker('eng',1,{
+    const T=await withTimeout(loadOcr(),30000);
+    const paths=window.ShoeRackNative ? {
+      workerPath:new URL('./ocr/worker.min.js',location.href).href,
+      corePath:new URL('./ocr/core',location.href).href,
+      langPath:new URL('./ocr/lang',location.href).href,
+      workerBlobURL:false
+    } : {
       workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
       corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',
-      langPath:'https://tessdata.projectnaptha.com/4.0.0'
-    });
-    let result;
-    try{result=await worker.recognize(image);}finally{await worker.terminate();}
+      langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int'
+    };
+    const initializing=T.createWorker('eng',1,{...paths,errorHandler:()=>{}});
+    initializing.then(w=>{if(expired)w.terminate();},()=>{});
+    worker=await withTimeout(initializing,60000);
+    const result=await withTimeout(worker.recognize(image),60000);
+    if(!current())return;
+    const raw=(result.data.text||'').trim();
+    output.textContent=raw || '읽힌 글자가 없어요.';
+    output.hidden=false;
     const normalize=t=>t.toLowerCase().replace(/[^a-z0-9]/g,'');
-    const text=normalize(result.data.text||'');
+    const text=normalize(raw);
     const match=models.find(([,model])=>text.includes(normalize(model)));
     const brand=match?.[0]||brands.find(b=>normalize(b).length>2 && text.includes(normalize(b)));
     if(brand && !form.elements.brand.value) form.elements.brand.value=brand;
     if(match && !form.elements.model.value) form.elements.model.value=match[1];
-    status.textContent=match?'모델 후보를 채웠어요. 실제 라벨과 비교해 수정해 주세요.':brand?'브랜드 후보와 색상을 채웠어요. 모델명은 직접 확인해 주세요.':'모델을 확인하지 못했어요. 색상과 모델명을 직접 확인해 주세요.';
+    status.textContent=match?'모델 후보를 채웠어요. 실제 라벨과 비교해 수정해 주세요.':brand?'브랜드 후보를 찾았어요. 모델명은 직접 확인해 주세요.':'모델 후보를 찾지 못했어요. 읽힌 글자를 확인하고 모델명을 직접 입력해 주세요.';
   }catch{
-    status.textContent='글자 인식 자료를 불러오지 못했어요. 색상과 모델명을 직접 확인해 주세요.';
-  }finally{button.disabled=false;}
+    if(current()) status.textContent='라벨 읽기를 완료하지 못했어요. 다시 시도하거나 모델명을 직접 입력해 주세요.';
+  }finally{
+    expired=true;
+    if(worker)await worker.terminate().catch(()=>{});
+    if(scans.get(form)===scan) button.disabled=false;
+  }
 }
 function detail(id){
   const s=state.shoes.find(x=>x.id===id);if(!s)return;
