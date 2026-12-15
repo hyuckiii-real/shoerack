@@ -503,16 +503,23 @@ function settings(){
     <div class="setting-block"><h3 class="subhead">백업 복원</h3><p class="muted">복원하면 현재 기기에 저장된 신발장을 백업 내용으로 바꿔요.</p>
     <label class="field">백업 파일 선택<input id="importData" type="file" accept=".json,application/json"></label></div>
     <div class="setting-block"><h3 class="subhead">홈 화면에 추가</h3>
-    ${window.matchMedia('(display-mode: standalone)').matches||navigator.standalone?'<p class="muted">홈 화면 앱으로 실행 중이에요.</p>':
+    ${window.ShoeRackNative||window.matchMedia('(display-mode: standalone)').matches||navigator.standalone?'<p class="muted">설치된 앱으로 실행 중이에요.</p>':
       installPrompt?'<button class="secondary" id="installApp">앱 설치</button>':
       '<p class="muted">브라우저 메뉴에서 홈 화면에 추가 또는 앱 설치를 선택해 주세요. iPhone은 Safari의 공유 메뉴에서 찾을 수 있어요.</p>'}</div>
     <div class="setting-block"><h3 class="subhead">분류 관리</h3><p class="muted">분류를 추가하거나 비어 있는 사용자 분류를 삭제할 수 있어요.</p>
     <button class="secondary" id="manageCategories">분류 관리</button></div>
     <p class="hint">사진에서 브랜드·모델을 찾는 기능은 라벨 글자 인식을 사용해요. 글자 인식 도구와 언어 자료를 처음 사용할 때 온라인에서 내려받습니다. 인식은 이 기기에서 진행돼요.</p>`);
-  $('exportData').onclick=()=>{
-    const blob=new Blob([JSON.stringify({...state,exportedAt:new Date().toISOString()},null,2)],{type:'application/json'});
+  $('exportData').onclick=async()=>{
+    const data=JSON.stringify({...state,exportedAt:new Date().toISOString()},null,2);
+    const filename=`shoerack-backup-${today()}.json`;
+    if(window.ShoeRackNative){
+      try{await window.ShoeRackNative.shareBackup(filename,data);}
+      catch{toast('백업 공유를 취소했거나 파일을 저장하지 못했어요.');}
+      return;
+    }
+    const blob=new Blob([data],{type:'application/json'});
     const url=URL.createObjectURL(blob),a=document.createElement('a');
-    a.href=url;a.download=`shoerack-backup-${today()}.json`;a.click();URL.revokeObjectURL(url);
+    a.href=url;a.download=filename;a.click();URL.revokeObjectURL(url);
     toast('백업 파일을 내려받았어요.');
   };
   $('manageCategories').onclick=categoryForm;
@@ -563,7 +570,7 @@ async function boot(){
       if(!state.categories.some(c=>c.id==='run'))state.categories.push({id:'run',name:'러닝화'});
     }
     render();
-    if('serviceWorker' in navigator && location.protocol.startsWith('http'))
+    if(!window.ShoeRackNative && 'serviceWorker' in navigator && location.protocol.startsWith('http'))
       navigator.serviceWorker.register('./sw.js').catch(()=>{});
   }catch(error){
     $('shoeGrid').innerHTML='<div class="empty"><h3>기기 저장소를 열 수 없어요</h3><p>브라우저의 사이트 데이터 저장을 허용한 뒤 새로고침해 주세요.</p></div>';

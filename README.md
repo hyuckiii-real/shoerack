@@ -12,6 +12,16 @@ PR을 main에 합친 뒤 저장소의 Settings → Pages → Build and deploymen
 
 Build Shoe Rack 워크플로는 main과 codex 브랜치의 커밋 또는 main 대상 PR 갱신 시 실행됩니다. JavaScript 구문을 확인하고 정적 웹 파일을 shoerack-web 아티팩트로 묶습니다. Actions 실행 화면에서 다운로드할 수 있습니다.
 
+## Android APK
+
+Build Android APK 워크플로는 main과 codex 브랜치의 커밋에서 디버그 APK를 만듭니다. Actions 실행 화면 아래 Artifacts의 shoerack-android-debug를 내려받아 압축을 풀면 app-debug.apk가 있습니다. Android 기기에서 설치해 사용할 수 있습니다.
+
+APK는 Capacitor로 웹 화면을 Android 앱에 담습니다. 설정의 백업 내보내기는 Android 공유 화면을 열어 JSON 파일을 저장할 수 있게 합니다. 백업 복원은 파일 선택으로 진행합니다.
+
+CI에서 생성되는 디버그 서명은 실행마다 달라질 수 있습니다. 기존 앱 위에 설치되지 않으면 먼저 신발장 설정에서 백업을 저장하고, 기존 앱을 삭제한 후 새 APK를 설치하고 복원하세요. 배포용 서명 키는 별도로 관리해야 합니다.
+
+로컬에서 Android 프로젝트를 생성하려면 Node.js 22 이상과 Android SDK 36, Java 21을 준비하고 npm install, npm run build:android-web, npm run android:add 순서로 실행하세요. 이후 android 폴더에서 Gradle의 assembleDebug 작업으로 APK를 만들 수 있습니다.
+
 ## 기능
 
 - 기본 분류인 일상화와 러닝화, 사용자 분류 추가
