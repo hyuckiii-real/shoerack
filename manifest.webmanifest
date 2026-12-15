@@ -1,6 +1,6 @@
 {
-  "name": "�Ź���",
-  "short_name": "�Ź���",
+  "name": "신발장",
+  "short_name": "신발장",
   "lang": "ko",
   "start_url": "./",
   "scope": "./",
@@ -9,4 +9,3 @@
   "theme_color": "#192821",
   "icons": [{"src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]
 }
-
