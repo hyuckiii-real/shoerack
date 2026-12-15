@@ -9,6 +9,14 @@ const today = () => {
 };
 const num = n => Math.round((Number(n) || 0) * 100) / 100;
 const km = n => num(n).toLocaleString('ko-KR', {maximumFractionDigits:2});
+const durationLabel = seconds => {
+  const s=Math.round(Number(seconds)||0), h=Math.floor(s/3600), m=Math.floor((s%3600)/60), r=s%60;
+  return h?`${h}:${String(m).padStart(2,'0')}:${String(r).padStart(2,'0')}`:`${m}:${String(r).padStart(2,'0')}`;
+};
+const paceLabel = (distance,seconds) => {
+  const pace=Number(seconds)/Number(distance);
+  return Number.isFinite(pace)&&pace>0?`${Math.floor(pace/60)}′${String(Math.round(pace%60)).padStart(2,'0')}″ /km`:'';
+};
 const initial = () => ({version:1, categories:[{id:'daily',name:'일상화'},{id:'run',name:'러닝화'}], shoes:[]});
 let state = initial(), selected = 'all', db, toastTimer;
 
@@ -266,6 +274,7 @@ function detail(id){
       <button class="secondary" id="editShoe">신발 수정</button></div>
     <h3 class="subhead">활동과 착용 로그</h3>
     ${entries.length?entries.map(e=>`<div class="entry"><div class="entry-top"><b>${esc(e.date)} · ${esc(e.type||'착용')}</b><span>${e.distance!=null?km(e.distance)+' km':''}</span></div>
+      ${e.distance!=null&&(e.durationSec||e.avgHr)?`<p class="muted">${e.durationSec?`시간 ${durationLabel(e.durationSec)} · ${paceLabel(e.distance,e.durationSec)}`:''}${e.avgHr?`${e.durationSec?' · ':''}평균 ${esc(e.avgHr)} bpm`:''}</p>`:''}
       ${e.place?`<p class="muted">${esc(e.place)}</p>`:''}${e.memo?`<p>${esc(e.memo)}</p>`:''}
       ${photoOk(e.photo)?`<img class="photo-preview" src="${esc(e.photo)}" alt="로그 사진">`:''}
       <button class="text-btn" data-edit-entry="${esc(e.id)}">수정</button></div>`).join(''):'<p class="muted">아직 기록이 없어요.</p>'}
@@ -292,6 +301,9 @@ function entryForm(id,activity,entryId){
   show(e?'기록 수정':activity?'러닝 활동 추가':'착용 로그 추가',`<form id="entryForm">
     <div class="fields">${field('날짜','date',e?.date||today(),'type="date" required')}
       ${activity?field('거리 (km)','distance',e?.distance??'','type="number" min="0.01" step="0.01" required'):''}
+      ${activity?'<label class="field full">운동 파일 가져오기<input id="fitFile" type="file" accept=".fit,application/octet-stream"><span class="hint">가민·순토에서 내보낸 FIT 기록을 선택하면 날짜와 거리, 시간, 평균 심박을 채워요. 파일은 이 기기에서 읽어요.</span><span class="hint" id="fitStatus" role="status"></span></label>':''}
+      ${activity?field('운동 시간 (분)','durationMin',e?.durationSec?num(e.durationSec/60):'','type="number" min="0" step="0.1"'):''}
+      ${activity?field('평균 심박 (bpm)','avgHr',e?.avgHr??'','type="number" min="1" max="250" step="1"'):''}
       <label class="field">종류<select name="type">${options((activity?['조깅','저심박 조깅','장거리','트레일','대회','기타','거리 추가']:['착용','구입','세탁','상태 확인','기타']).map(x=>[x,x]),e?.type||'')}</select></label>
       ${field('장소','place',e?.place,'maxlength="120" full')}
       <label class="field full">메모<textarea name="memo" maxlength="3000" placeholder="착용감이나 다녀온 곳을 남겨요.">${esc(e?.memo)}</textarea></label>
@@ -301,6 +313,21 @@ function entryForm(id,activity,entryId){
     </div><div class="actions"><button class="primary">저장</button><button class="secondary" type="button" id="backDetail">취소</button>
     ${e?'<button class="danger" type="button" id="deleteEntry">기록 삭제</button>':''}</div></form>`);
   $('backDetail').onclick=()=>detail(id);
+  if(activity) $('fitFile').onchange=async()=>{
+    const file=$('fitFile').files[0];if(!file)return;
+    const status=$('fitStatus');status.textContent='FIT 파일을 읽고 있어요…';
+    try{
+      const result=await readFitActivity(file);
+      $('entryForm').elements.date.value=result.date;
+      $('entryForm').elements.distance.value=result.distance;
+      $('entryForm').elements.type.value=result.type;
+      $('entryForm').elements.durationMin.value=result.durationMin??'';
+      $('entryForm').elements.avgHr.value=result.avgHr??'';
+      status.textContent=`가져왔어요. ${result.distance} km${result.avgHr? ` · 평균 ${result.avgHr} bpm`:''}. 저장 전에 확인해 주세요.`;
+    }catch(error){
+      status.textContent=error.message||'이 FIT 파일을 읽지 못했어요.';
+    }
+  };
   $('entryPhoto').onchange=()=>{
     const file=$('entryPhoto').files[0];if(!file)return;
     pending=resizePhoto(file).then(p=>{image=p;$('entryPreview').src=p;$('entryPreview').hidden=false;}).catch(()=>toast('사진을 읽을 수 없어요.'));
@@ -310,7 +337,11 @@ function entryForm(id,activity,entryId){
     event.preventDefault();await pending;
     const f=Object.fromEntries(new FormData(event.target)), next=copy(), shoe=next.shoes.find(x=>x.id===id);
     const record={id:e?.id||uid(),date:f.date,type:f.type,place:f.place.trim(),memo:f.memo.trim(),photo:image};
-    if(activity) record.distance=num(f.distance);
+    if(activity){
+      record.distance=num(f.distance);
+      if(f.durationMin!=='')record.durationSec=Math.round(Number(f.durationMin)*60);
+      if(f.avgHr!=='')record.avgHr=Math.round(Number(f.avgHr));
+    }
     shoe.entries=(shoe.entries||[]).filter(x=>x.id!==entryId);
     shoe.logs=(shoe.logs||[]).filter(x=>x.id!==entryId);
     (activity?shoe.entries:shoe.logs).push(record);
@@ -323,6 +354,41 @@ function entryForm(id,activity,entryId){
     shoe.logs=(shoe.logs||[]).filter(x=>x.id!==entryId);
     if(await commit(next,'기록을 삭제했어요.')) detail(id);
   };
+}
+let fitSdkPromise;
+async function readFitActivity(file){
+  if(file.size<16||file.size>50*1024*1024)throw new Error('FIT 파일 크기를 확인해 주세요.');
+  if(!fitSdkPromise)fitSdkPromise=import('https://esm.sh/@garmin/fitsdk').catch(error=>{fitSdkPromise=null;throw error;});
+  let sdk;
+  try{sdk=await fitSdkPromise;}catch{throw new Error('FIT 해석 도구를 내려받지 못했어요. 인터넷 연결을 확인해 주세요.');}
+  const bytes=await file.arrayBuffer();
+  const stream=sdk.Stream.fromArrayBuffer(bytes);
+  const decoder=new sdk.Decoder(stream);
+  if(!decoder.isFIT())throw new Error('FIT 파일 형식이 아니에요.');
+  if(!decoder.checkIntegrity())throw new Error('FIT 파일이 손상됐거나 완전하지 않아요.');
+  const {messages,errors}=decoder.read();
+  const sessions=messages?.sessionMesgs||[];
+  if(errors?.length&&!sessions.length)throw new Error('운동 기록을 해석하지 못했어요.');
+  if(!sessions.length)throw new Error('FIT 파일에 운동 요약 기록이 없어요.');
+  const runs=sessions.filter(s=>{
+    const sport=String(s.sport||'').toLowerCase();
+    const sub=String(s.subSport||'').toLowerCase();
+    return ['running','run'].includes(sport)||['trail','treadmill','track','street','indoor'].some(x=>sub.includes(x));
+  });
+  const selected=runs.length?runs:sessions.length===1?sessions:[];
+  if(!selected.length)throw new Error('여러 운동이 섞인 파일이에요. 러닝 기록 파일을 선택해 주세요.');
+  const meters=selected.reduce((sum,s)=>sum+(Number(s.totalDistance)||0),0);
+  if(meters<=0)throw new Error('러닝 거리를 찾지 못했어요.');
+  const start=selected.map(s=>s.startTime).find(d=>d instanceof Date&&!Number.isNaN(d.valueOf()));
+  if(!start)throw new Error('운동 날짜를 찾지 못했어요.');
+  const seconds=selected.reduce((sum,s)=>sum+(Number(s.totalElapsedTime)||Number(s.totalTimerTime)||0),0);
+  const hrWeighted=selected.reduce((sum,s)=>sum+(Number(s.avgHeartRate)||0)*(Number(s.totalTimerTime)||Number(s.totalElapsedTime)||0),0);
+  const hrWeight=selected.reduce((sum,s)=>sum+(Number(s.avgHeartRate)?Number(s.totalTimerTime)||Number(s.totalElapsedTime)||0:0),0);
+  const sport=String(selected[0].subSport||selected[0].sport||'').toLowerCase();
+  const type=sport.includes('trail')?'트레일':sport.includes('track')?'트랙 러닝':sport.includes('treadmill')?'트레드밀':'러닝';
+  return {date:[start.getFullYear(),String(start.getMonth()+1).padStart(2,'0'),String(start.getDate()).padStart(2,'0')].join('-'),
+    distance:km(meters/1000),durationMin:seconds?num(seconds/60):null,
+    avgHr:hrWeight?Math.round(hrWeighted/hrWeight):null,type};
 }
 function settings(){
   show('설정과 백업',`<p class="notice">신발 사진과 기록은 이 브라우저의 기기에 저장돼요. 브라우저 데이터를 지우거나 다른 기기로 바꾸기 전에 백업 파일을 내려받아 주세요.</p>
