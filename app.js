@@ -19,6 +19,8 @@ const paceLabel = (distance,seconds) => {
   const rounded=Math.round(pace);
   return `${Math.floor(rounded/60)}′${String(rounded%60).padStart(2,'0')}″ /km`;
 };
+const runUses=['저심박 조깅','회복주','일상 러닝','장거리','트레일','대회'];
+const conditions={active:'사용 중',check:'점검 필요',retired:'사용 종료'};
 const initial = () => ({version:1, categories:[{id:'daily',name:'일상화'},{id:'run',name:'러닝화'}], shoes:[]});
 let state = initial(), selected = 'all', searchQuery = '', sortMode = 'recent', summaryMonth = today().slice(0,7), db, toastTimer;
 
@@ -89,6 +91,7 @@ function render(){
   $('shoeGrid').innerHTML=shoes.length ? shoes.map(s=>
     `<button class="shoe-card" type="button" data-shoe="${esc(s.id)}">${photo(s)}
       <div class="card-body"><span class="tag">${esc(category(s.category))}</span>
+      ${s.category==='run'&&s.condition&&s.condition!=='active'?`<span class="tag">${esc(conditions[s.condition]||'상태 확인')}</span>`:''}
       <h3>${esc(title(s))}</h3><div class="muted">${esc([s.brand,s.nickname?s.model:''].filter(Boolean).join(' · '))}</div>
       ${s.category==='run'?progress(s):''}</div></button>`
   ).join('') : query?`<div class="empty"><h3>검색 결과가 없어요</h3><p>다른 검색어 또는 분류로 찾아보세요.</p>
@@ -100,6 +103,25 @@ function render(){
   if($('emptyAdd')) $('emptyAdd').onclick=()=>shoeForm();
   if($('clearSearch'))$('clearSearch').onclick=()=>{searchQuery='';selected='all';$('shoeSearch').value='';render();};
   renderSummary();
+  renderSuggestions();
+}
+function lastRunDate(shoe){
+  return (shoe.entries||[]).map(e=>String(e.date||'')).filter(Boolean).sort().at(-1)||'';
+}
+function renderSuggestions(){
+  const runners=state.shoes.filter(s=>s.category==='run');
+  $('shoeSuggestion').hidden=!runners.length;
+  const purpose=$('runPurpose').value;
+  const candidates=runners.filter(s=>s.condition!=='retired').map(shoe=>({
+    shoe,match:(shoe.uses||[]).includes(purpose),last:lastRunDate(shoe)
+  })).sort((a,b)=>Number(a.shoe.condition==='check')-Number(b.shoe.condition==='check') ||
+    Number(b.match)-Number(a.match) || a.last.localeCompare(b.last));
+  $('suggestionContent').innerHTML=candidates.length?`<p class="hint">등록한 용도와 신발 상태, 최근 착용일을 기준으로 보여줘요.</p>
+    ${candidates.slice(0,3).map(({shoe,match,last})=>`<button type="button" class="suggestion-row" data-suggest-shoe="${esc(shoe.id)}">
+      <div><b>${esc(title(shoe))}</b><span>${match?'선택한 용도로 등록됨':'용도 태그 확인 필요'} · ${last?'최근 '+esc(last):'착용 기록 없음'}
+      ${shoe.condition==='check'?' · 점검 필요':''}</span></div><span>›</span></button>`).join('')}`
+    :'<p class="muted">사용 중인 러닝화가 없어요. 신발 상태를 확인해 주세요.</p>';
+  $('suggestionContent').querySelectorAll('[data-suggest-shoe]').forEach(b=>b.onclick=()=>detail(b.dataset.suggestShoe));
 }
 function renderSummary(){
   const runners=state.shoes.filter(s=>s.category==='run');
@@ -178,6 +200,10 @@ function shoeForm(id){
       ${field('기존 누적 거리 (km)','baseKm',s.baseKm??0,'type="number" min="0" step="0.01"')}
       ${field('목표 거리 (km)','targetKm',s.targetKm,'type="number" min="0" step="0.01"')}
       <span class="hint field full">기존 누적 거리에 새 활동 기록을 더해 현재 거리를 계산해요.</span>
+      <label class="field full">신발 상태<select name="condition">${options(Object.entries(conditions),s.condition||'active')}</select></label>
+      <div class="field full">주로 신는 용도<div class="check-list">
+        ${runUses.map(use=>`<label class="check-chip"><input type="checkbox" name="uses" value="${esc(use)}" ${(s.uses||[]).includes(use)?'checked':''}> ${esc(use)}</label>`).join('')}
+      </div><span class="hint">여러 용도를 선택할 수 있어요.</span></div>
     </div></div>
     <h3 class="subhead">특징 메모</h3><label class="field"><textarea name="notes" maxlength="3000" placeholder="쿠션감, 착용감, 관리할 점 등">${esc(s.notes)}</textarea></label>
     <div class="actions"><button class="primary" type="submit">저장</button><button class="secondary" id="cancelForm" type="button">취소</button></div>
@@ -196,11 +222,11 @@ function shoeForm(id){
   $('scanPhoto').onclick=()=>scanLabel(image,form);
   form.onsubmit=async e=>{
     e.preventDefault(); await pending;
-    const f=Object.fromEntries(new FormData(form));
+    const formData=new FormData(form),f=Object.fromEntries(formData);
     const next=copy();
     const record={...s,...f,id:old?.id||uid(),photo:image,model:f.model.trim(),brand:f.brand.trim(),
       nickname:f.nickname.trim(),price:f.price===''?'':Number(f.price),baseKm:num(f.baseKm),targetKm:num(f.targetKm),
-      entries:old?.entries||[],logs:old?.logs||[]};
+      uses:formData.getAll('uses'),condition:f.condition||'active',entries:old?.entries||[],logs:old?.logs||[]};
     if(!record.model){toast('모델명을 입력해 주세요.');return;}
     if(old) next.shoes=next.shoes.map(x=>x.id===id?record:x); else next.shoes.unshift(record);
     await commit(next,old?'신발 정보를 수정했어요.':'신발을 등록했어요.');
@@ -296,7 +322,9 @@ function detail(id){
   const s=state.shoes.find(x=>x.id===id);if(!s)return;
   const facts=[['브랜드',s.brand],['모델',s.model],['색상',s.color],['구입일',s.purchaseDate],
     ['가격',s.price!=='' && s.price!=null?Number(s.price).toLocaleString('ko-KR')+'원':''],
-    ['구입처',s.seller],['구입 방법',s.method]].filter(([,v])=>v);
+    ['구입처',s.seller],['구입 방법',s.method],
+    ['신발 상태',s.category==='run'?conditions[s.condition||'active']:''],
+    ['러닝 용도',s.category==='run'?(s.uses||[]).join(', '):'']].filter(([,v])=>v);
   const entries=[...(s.entries||[]),...(s.logs||[])].sort((a,b)=>b.date.localeCompare(a.date));
   show(title(s),`${photo(s,'detail-photo')}<span class="tag">${esc(category(s.category))}</span>
     <dl class="facts">${facts.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
@@ -465,12 +493,19 @@ async function readFitActivity(file){
     distance:num(meters/1000),durationMin:seconds?num(seconds/60):null,
     avgHr:hrWeight?Math.round(hrWeighted/hrWeight):null,type,sourceHash:await fileFingerprint(bytes)};
 }
+let installPrompt=null;
+window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;});
+window.addEventListener('appinstalled',()=>{installPrompt=null;});
 function settings(){
   show('설정과 백업',`<p class="notice">신발 사진과 기록은 이 브라우저의 기기에 저장돼요. 브라우저 데이터를 지우거나 다른 기기로 바꾸기 전에 백업 파일을 내려받아 주세요.</p>
     <div class="setting-block"><h3 class="subhead">데이터 백업</h3><p class="muted">사진을 포함한 신발장 전체를 JSON 파일로 저장해요.</p>
     <button class="primary" id="exportData">백업 파일 다운로드</button></div>
     <div class="setting-block"><h3 class="subhead">백업 복원</h3><p class="muted">복원하면 현재 기기에 저장된 신발장을 백업 내용으로 바꿔요.</p>
     <label class="field">백업 파일 선택<input id="importData" type="file" accept=".json,application/json"></label></div>
+    <div class="setting-block"><h3 class="subhead">홈 화면에 추가</h3>
+    ${window.matchMedia('(display-mode: standalone)').matches||navigator.standalone?'<p class="muted">홈 화면 앱으로 실행 중이에요.</p>':
+      installPrompt?'<button class="secondary" id="installApp">앱 설치</button>':
+      '<p class="muted">브라우저 메뉴에서 홈 화면에 추가 또는 앱 설치를 선택해 주세요. iPhone은 Safari의 공유 메뉴에서 찾을 수 있어요.</p>'}</div>
     <div class="setting-block"><h3 class="subhead">분류 관리</h3><p class="muted">분류를 추가하거나 비어 있는 사용자 분류를 삭제할 수 있어요.</p>
     <button class="secondary" id="manageCategories">분류 관리</button></div>
     <p class="hint">사진에서 브랜드·모델을 찾는 기능은 라벨 글자 인식을 사용해요. 글자 인식 도구와 언어 자료를 처음 사용할 때 온라인에서 내려받습니다. 인식은 이 기기에서 진행돼요.</p>`);
@@ -481,6 +516,12 @@ function settings(){
     toast('백업 파일을 내려받았어요.');
   };
   $('manageCategories').onclick=categoryForm;
+  if($('installApp'))$('installApp').onclick=async()=>{
+    if(!installPrompt)return;
+    const prompt=installPrompt;installPrompt=null;
+    await prompt.prompt();await prompt.userChoice;
+    settings();
+  };
   $('importData').onchange=async()=>{
     const file=$('importData').files[0];if(!file)return;
     try{
@@ -510,6 +551,8 @@ $('shoeSearch').oninput=event=>{searchQuery=event.target.value;render();};
 $('shoeSort').onchange=event=>{sortMode=event.target.value;render();};
 $('summaryMonth').value=summaryMonth;
 $('summaryMonth').onchange=event=>{summaryMonth=event.target.value||today().slice(0,7);renderSummary();};
+$('runPurpose').innerHTML=options(runUses.map(use=>[use,use]),runUses[0]);
+$('runPurpose').onchange=renderSuggestions;
 async function boot(){
   try{
     db=await openDb();
