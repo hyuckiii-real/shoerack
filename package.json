@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node server.mjs",
     "build:android-web": "node build-android-web.mjs",
+    "vision:smoke": "node vision-smoke.mjs",
     "android:add": "npx cap add android",
     "android:sync": "npx cap sync android"
   },
@@ -20,6 +21,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "8.0.0",
-    "esbuild": "0.25.12"
+    "esbuild": "0.25.12",
+    "playwright-core": "1.55.0"
   }
 }

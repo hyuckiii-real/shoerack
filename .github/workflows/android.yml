@@ -54,3 +54,7 @@ jobs:
           name: shoerack-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Check packaged vision runtime in Chrome
+        continue-on-error: true
+        timeout-minutes: 8
+        run: npm run vision:smoke

@@ -2,6 +2,7 @@ import { mkdir, copyFile, readFile, writeFile, readdir } from 'node:fs/promises'
 import { build } from 'esbuild';
 
 await mkdir('dist', { recursive: true });
+await import('./prepare-vision-runtime.mjs');
 // Keep the OCR worker, WebAssembly cores and English data inside the APK.
 await mkdir('dist/ocr/core', { recursive: true });
 await mkdir('dist/ocr/lang', { recursive: true });

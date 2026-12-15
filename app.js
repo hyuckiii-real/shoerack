@@ -23,6 +23,7 @@ const runUses=['저심박 조깅','회복주','일상 러닝','장거리','트�
 const conditions={active:'사용 중',check:'점검 필요',retired:'사용 종료'};
 const initial = () => ({version:1, categories:[{id:'daily',name:'일상화'},{id:'run',name:'러닝화'}], shoes:[]});
 let state = initial(), selected = 'all', searchQuery = '', sortMode = 'recent', summaryMonth = today().slice(0,7), db, toastTimer;
+let visionAuto=false;
 
 function openDb(){
   return new Promise((resolve,reject) => {
@@ -188,7 +189,9 @@ function shoeForm(id){
       <div class="field full" id="previewWrap" ${image?'':'hidden'}><img id="preview" class="photo-preview" ${image?`src="${esc(image)}"`:''} alt="대표 사진 미리보기"><div class="row"><button class="text-btn" id="scanPhoto" type="button">라벨 글자 읽기</button><button class="text-btn" id="clearPhoto" type="button">사진 지우기</button></div><span class="hint" id="scanStatus" role="status">신발 안쪽 라벨이나 박스의 영문 모델명을 가까이 찍어 주세요.</span><pre id="scanText" class="notice" hidden></pre>
         <button class="secondary" id="visionPhoto" type="button">사진으로 브랜드 후보 찾기 · 실험</button>
         <span class="hint">로고가 보이는 사진을 비교해 브랜드 후보를 제안해요. 누르면 처음에 약 150MB 이상의 AI 모델과 실행 자료를 인터넷에서 내려받아요. 사진은 기기에서 분석해요. 모델명은 직접 확인해 주세요.</span>
+        <label class="check-chip"><input id="visionAuto" type="checkbox" ${visionAuto?'checked':''}> 다음 사진부터 자동 분석</label>
         <span class="hint" id="visionStatus" role="status"></span><div class="row" id="visionCandidates"></div>
+        <details id="visionDetails" hidden><summary class="hint">분석 오류 자세히</summary><p class="hint" id="visionError"></p></details>
       </div>
       <label class="field">분류<select name="category" id="shoeCategory">${options(state.categories.map(c=>[c.id,c.name]),s.category)}</select></label>
       ${field('애칭','nickname',s.nickname,'maxlength="60"')}
@@ -225,8 +228,10 @@ function shoeForm(id){
     stopVision();
     form.querySelector('#visionStatus').textContent='';
     form.querySelector('#visionCandidates').replaceChildren();
+    form.querySelector('#visionDetails').hidden=true;
   };
-  $('visionPhoto').onclick=()=>{
+  $('visionAuto').onchange=e=>{visionAuto=e.target.checked;};
+  const startVision=()=>{
     if(!image)return;
     resetVision();
     const button=$('visionPhoto'),status=$('visionStatus'),list=$('visionCandidates');
@@ -240,7 +245,9 @@ function shoeForm(id){
         if(data.type==='status'){status.textContent=data.message;return;}
         stopVision();
         if(data.type==='error'){
-          status.textContent='브랜드 분석에 실패했어요. 인터넷 연결과 Android System WebView 업데이트를 확인해 주세요.';
+          status.textContent='브랜드 분석에 실패했어요. 아래 오류 단계에서 원인을 확인할 수 있어요.';
+          form.querySelector('#visionDetails').hidden=false;
+          form.querySelector('#visionError').textContent=data.stage+' · '+data.message;
           return;
         }
         if(data.type==='result'){
@@ -254,11 +261,12 @@ function shoeForm(id){
         }
       };
       visionWorker.onerror=()=>{stopVision();status.textContent='이 기기에서 브랜드 분석을 시작하지 못했어요. WebView와 인터넷 연결을 확인해 주세요.';};
-      visionWorker.postMessage({image,brands});
+      visionWorker.postMessage({image,brands,localRuntime:!!window.ShoeRackNative});
     }catch{
       stopVision();status.textContent='이 기기에서 브랜드 분석을 시작하지 못했어요.';
     }
   };
+  $('visionPhoto').onclick=startVision;
   $('cancelForm').onclick=()=>old?detail(id):modal.close();
   $('shoeCategory').onchange=()=>{$('runFields').hidden=$('shoeCategory').value!=='run';};
   for(const input of [$('shoePhoto'),$('shoeCamera')]) input.onchange=()=>{
@@ -276,6 +284,7 @@ function shoeForm(id){
       if(version===photoVersion && form.isConnected){
         if(!form.elements.color.value) form.elements.color.value=color;
         scanLabel(data,form);
+        if(visionAuto)startVision();
       }
     }).catch(()=>{
       if(version!==photoVersion || !form.isConnected)return;
