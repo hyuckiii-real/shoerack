@@ -13,7 +13,7 @@ for (const file of await readdir('node_modules/tesseract.js-core')) {
   }
 }
 await copyFile('node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz', 'dist/ocr/lang/eng.traineddata.gz');
-for (const file of ['styles.css', 'app.js', 'sw.js', 'manifest.webmanifest', 'icon.svg']) {
+for (const file of ['styles.css', 'app.js', 'vision-worker.js', 'sw.js', 'manifest.webmanifest', 'icon.svg']) {
   await copyFile(file, `dist/${file}`);
 }
 const html = await readFile('index.html', 'utf8');
