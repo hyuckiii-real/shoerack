@@ -27,7 +27,7 @@ try{
       await copyFile(path.join(ort,'dist',file),path.join(target,file));
     }
   }
-  await copyFile(path.join(ort,'LICENSE'),path.join(target,'ORT-LICENSE'));
+  await copyFile('licenses/onnxruntime.txt',path.join(target,'ORT-LICENSE'));
   if(!(await readdir(target)).some(f=>f.endsWith('.wasm')))throw new Error('Missing WASM runtime');
 }finally{
   await rm(temp,{recursive:true,force:true});
