@@ -9,7 +9,7 @@ const today = () => {
 };
 const num = n => Math.round((Number(n) || 0) * 100) / 100;
 const km = n => num(n).toLocaleString('ko-KR', {maximumFractionDigits:2});
-const initial = () => ({version:1, categories:[{id:'daily',name:'�ϻ�ȭ'},{id:'run',name:'����ȭ'}], shoes:[]});
+const initial = () => ({version:1, categories:[{id:'daily',name:'일상화'},{id:'run',name:'러닝화'}], shoes:[]});
 let state = initial(), selected = 'all', db, toastTimer;
 
 function openDb(){
@@ -47,11 +47,11 @@ function toast(message){
 }
 async function commit(next, message){
   try { await save(next); modal.close(); toast(message); return true; }
-  catch { toast('�������� ���߾��. ��� ���� ������ Ȯ���� �ּ���.'); return false; }
+  catch { toast('저장하지 못했어요. 기기 저장 공간을 확인해 주세요.'); return false; }
 }
 function total(shoe){ return num((Number(shoe.baseKm)||0) + (shoe.entries||[]).reduce((a,e)=>a+(Number(e.distance)||0),0)); }
-function category(id){ return state.categories.find(c=>c.id===id)?.name ?? '��Ÿ'; }
-function title(shoe){ return shoe.nickname || shoe.model || shoe.brand || '�̸� ���� �Ź�'; }
+function category(id){ return state.categories.find(c=>c.id===id)?.name ?? '기타'; }
+function title(shoe){ return shoe.nickname || shoe.model || shoe.brand || '이름 없는 신발'; }
 function photoOk(value){ return typeof value === 'string' && /^data:image\/(jpeg|png|webp);base64,/i.test(value); }
 function photo(shoe, cls=''){
   return `<div class="card-photo ${cls}">${photoOk(shoe.photo) ? `<img src="${esc(shoe.photo)}" alt="${esc(title(shoe))}">` : '<img class="placeholder" src="./icon.svg" alt="">'}</div>`;
@@ -65,26 +65,26 @@ function progress(shoe){
 function render(){
   $('shoeCount').textContent=state.shoes.length;
   $('runDistance').textContent=km(state.shoes.filter(s=>s.category==='run').reduce((a,s)=>a+total(s),0))+' km';
-  $('filters').innerHTML=[{id:'all',name:'��ü'},...state.categories].map(c=>
+  $('filters').innerHTML=[{id:'all',name:'전체'},...state.categories].map(c=>
     `<button type="button" class="chip ${selected===c.id?'active':''}" data-filter="${esc(c.id)}" aria-pressed="${selected===c.id}">${esc(c.name)}</button>`
-  ).join('')+'<button type="button" class="chip" id="addCategory">�� �з�</button>';
+  ).join('')+'<button type="button" class="chip" id="addCategory">＋ 분류</button>';
   $('filters').querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{selected=b.dataset.filter;render();});
   $('addCategory').onclick=()=>categoryForm();
   const shoes=state.shoes.filter(s=>selected==='all'||s.category===selected);
   $('shoeGrid').innerHTML=shoes.length ? shoes.map(s=>
     `<button class="shoe-card" type="button" data-shoe="${esc(s.id)}">${photo(s)}
       <div class="card-body"><span class="tag">${esc(category(s.category))}</span>
-      <h3>${esc(title(s))}</h3><div class="muted">${esc([s.brand,s.nickname?s.model:''].filter(Boolean).join(' �� '))}</div>
+      <h3>${esc(title(s))}</h3><div class="muted">${esc([s.brand,s.nickname?s.model:''].filter(Boolean).join(' · '))}</div>
       ${s.category==='run'?progress(s):''}</div></button>`
   ).join('') : `<div class="empty"><img class="empty-icon" src="./icon.svg" alt="">
-    <h3>${selected==='all'?'���� ����� �Ź��� �����':'�� �з��� ����� �Ź��� �����'}</h3>
-    <p>�����̳� �𵨸����� ù �Ź��� ����� ������.</p>
-    <button class="primary" id="emptyAdd" type="button">�� ù �Ź� ���</button></div>`;
+    <h3>${selected==='all'?'아직 등록한 신발이 없어요':'이 분류에 등록한 신발이 없어요'}</h3>
+    <p>사진이나 모델명으로 첫 신발을 등록해 보세요.</p>
+    <button class="primary" id="emptyAdd" type="button">＋ 첫 신발 등록</button></div>`;
   $('shoeGrid').querySelectorAll('[data-shoe]').forEach(b=>b.onclick=()=>detail(b.dataset.shoe));
   if($('emptyAdd')) $('emptyAdd').onclick=()=>shoeForm();
 }
 function show(heading,body){
-  content.innerHTML=`<div class="modal-head"><h2>${esc(heading)}</h2><button type="button" class="close" aria-label="�ݱ�">��</button></div><div class="modal-body">${body}</div>`;
+  content.innerHTML=`<div class="modal-head"><h2>${esc(heading)}</h2><button type="button" class="close" aria-label="닫기">×</button></div><div class="modal-body">${body}</div>`;
   content.querySelector('.close').onclick=()=>modal.close();
   if(!modal.open) modal.showModal();
   modal.scrollTop=0;
@@ -96,49 +96,49 @@ function options(items, value){
   return items.map(([id,label])=>`<option value="${esc(id)}" ${id===value?'selected':''}>${esc(label)}</option>`).join('');
 }
 function categoryForm(){
-  show('�з� �����',`<form id="categoryForm"><div class="fields">${field('�з� �̸�','name','','required maxlength="24" full')}</div>
-    <div class="actions"><button class="primary">����</button></div></form>
-    ${state.categories.filter(c=>!['daily','run'].includes(c.id)).map(c=>`<div class="entry entry-top"><span>${esc(c.name)}</span><button class="text-btn" data-remove-cat="${esc(c.id)}">����</button></div>`).join('')}`);
+  show('분류 만들기',`<form id="categoryForm"><div class="fields">${field('분류 이름','name','','required maxlength="24" full')}</div>
+    <div class="actions"><button class="primary">저장</button></div></form>
+    ${state.categories.filter(c=>!['daily','run'].includes(c.id)).map(c=>`<div class="entry entry-top"><span>${esc(c.name)}</span><button class="text-btn" data-remove-cat="${esc(c.id)}">삭제</button></div>`).join('')}`);
   $('categoryForm').onsubmit=async e=>{
     e.preventDefault(); const name=new FormData(e.target).get('name').trim();
-    if(!name || state.categories.some(c=>c.name===name)){toast('�ٸ� �з� �̸��� �Է��� �ּ���.');return;}
+    if(!name || state.categories.some(c=>c.name===name)){toast('다른 분류 이름을 입력해 주세요.');return;}
     const next=copy(), id=uid(); next.categories.push({id,name});
-    if(await commit(next,'�з��� �����߾��.')){selected=id;render();}
+    if(await commit(next,'분류를 저장했어요.')){selected=id;render();}
   };
   content.querySelectorAll('[data-remove-cat]').forEach(b=>b.onclick=async()=>{
     const id=b.dataset.removeCat;
-    if(state.shoes.some(s=>s.category===id)){toast('�Ź��� �ٸ� �з��� �ű� �� ������ �ּ���.');return;}
+    if(state.shoes.some(s=>s.category===id)){toast('신발을 다른 분류로 옮긴 뒤 삭제해 주세요.');return;}
     const next=copy(); next.categories=next.categories.filter(c=>c.id!==id);
-    if(await commit(next,'�з��� �����߾��.')){selected='all';render();}
+    if(await commit(next,'분류를 삭제했어요.')){selected='all';render();}
   });
 }
 function shoeForm(id){
   const old=state.shoes.find(s=>s.id===id);
   let image=old?.photo||'', pending=Promise.resolve();
   const s=old||{category:selected==='all'?'daily':selected};
-  show(old?'�Ź� ����':'�Ź� ���',`<form id="shoeForm">
+  show(old?'신발 수정':'신발 등록',`<form id="shoeForm">
     <div class="fields">
-      <label class="field full">��ǥ ����<input id="shoePhoto" type="file" accept="image/*"><span class="hint">�Կ��ϰų� ���������� ������ �ּ���.</span></label>
-      <div class="field full" id="previewWrap" ${image?'':'hidden'}><img id="preview" class="photo-preview" ${image?`src="${esc(image)}"`:''} alt="��ǥ ���� �̸�����"><div class="row"><button class="text-btn" id="scanPhoto" type="button">�������� �� �б�</button><button class="text-btn" id="clearPhoto" type="button">���� �����</button></div><span class="hint" id="scanStatus">���� ���� ���ڿ� ������ ������ �о� �Է��� �������.</span></div>
-      <label class="field">�з�<select name="category" id="shoeCategory">${options(state.categories.map(c=>[c.id,c.name]),s.category)}</select></label>
-      ${field('��Ī','nickname',s.nickname,'maxlength="60"')}
-      ${field('�귣��','brand',s.brand,'maxlength="80"')}
-      ${field('�𵨸� *','model',s.model,'required maxlength="100"')}
-      ${field('����','color',s.color,'maxlength="80" full')}
+      <label class="field full">대표 사진<input id="shoePhoto" type="file" accept="image/*"><span class="hint">촬영하거나 갤러리에서 선택해 주세요.</span></label>
+      <div class="field full" id="previewWrap" ${image?'':'hidden'}><img id="preview" class="photo-preview" ${image?`src="${esc(image)}"`:''} alt="대표 사진 미리보기"><div class="row"><button class="text-btn" id="scanPhoto" type="button">사진에서 라벨 읽기</button><button class="text-btn" id="clearPhoto" type="button">사진 지우기</button></div><span class="hint" id="scanStatus">라벨의 영문 글자와 사진의 색상을 읽어 입력을 도와줘요.</span></div>
+      <label class="field">분류<select name="category" id="shoeCategory">${options(state.categories.map(c=>[c.id,c.name]),s.category)}</select></label>
+      ${field('애칭','nickname',s.nickname,'maxlength="60"')}
+      ${field('브랜드','brand',s.brand,'maxlength="80"')}
+      ${field('모델명 *','model',s.model,'required maxlength="100"')}
+      ${field('색상','color',s.color,'maxlength="80" full')}
     </div>
-    <h3 class="subhead">���� ����</h3><div class="fields">
-      ${field('������','purchaseDate',s.purchaseDate,'type="date"')}
-      ${field('���� (��)','price',s.price,'type="number" min="0" step="1"')}
-      ${field('����ó','seller',s.seller,'maxlength="100"')}
-      <label class="field">���� ���<select name="method">${options([['','���� �� ��'],['����','����'],['����','����'],['�߰�','�߰�'],['����','����'],['��Ÿ','��Ÿ']],s.method||'')}</select></label>
+    <h3 class="subhead">구입 정보</h3><div class="fields">
+      ${field('구입일','purchaseDate',s.purchaseDate,'type="date"')}
+      ${field('가격 (원)','price',s.price,'type="number" min="0" step="1"')}
+      ${field('구입처','seller',s.seller,'maxlength="100"')}
+      <label class="field">구입 방법<select name="method">${options([['','선택 안 함'],['정가','정가'],['할인','할인'],['중고','중고'],['선물','선물'],['기타','기타']],s.method||'')}</select></label>
     </div>
-    <div id="runFields" ${s.category==='run'?'':'hidden'}><h3 class="subhead">���� �Ÿ�</h3><div class="fields">
-      ${field('���� ���� �Ÿ� (km)','baseKm',s.baseKm??0,'type="number" min="0" step="0.01"')}
-      ${field('��ǥ �Ÿ� (km)','targetKm',s.targetKm,'type="number" min="0" step="0.01"')}
-      <span class="hint field full">���� ���� �Ÿ��� �� Ȱ�� ����� ���� ���� �Ÿ��� ����ؿ�.</span>
+    <div id="runFields" ${s.category==='run'?'':'hidden'}><h3 class="subhead">러닝 거리</h3><div class="fields">
+      ${field('기존 누적 거리 (km)','baseKm',s.baseKm??0,'type="number" min="0" step="0.01"')}
+      ${field('목표 거리 (km)','targetKm',s.targetKm,'type="number" min="0" step="0.01"')}
+      <span class="hint field full">기존 누적 거리에 새 활동 기록을 더해 현재 거리를 계산해요.</span>
     </div></div>
-    <h3 class="subhead">Ư¡ �޸�</h3><label class="field"><textarea name="notes" maxlength="3000" placeholder="���ǰ�, ���밨, ������ �� ��">${esc(s.notes)}</textarea></label>
-    <div class="actions"><button class="primary" type="submit">����</button><button class="secondary" id="cancelForm" type="button">���</button></div>
+    <h3 class="subhead">특징 메모</h3><label class="field"><textarea name="notes" maxlength="3000" placeholder="쿠션감, 착용감, 관리할 점 등">${esc(s.notes)}</textarea></label>
+    <div class="actions"><button class="primary" type="submit">저장</button><button class="secondary" id="cancelForm" type="button">취소</button></div>
   </form>`);
   const form=$('shoeForm');
   $('cancelForm').onclick=()=>old?detail(id):modal.close();
@@ -147,8 +147,8 @@ function shoeForm(id){
     const file=$('shoePhoto').files[0]; if(!file)return;
     pending=resizePhoto(file).then(data=>{
       image=data; $('preview').src=data; $('previewWrap').hidden=false;
-      $('scanStatus').textContent='�� �б⸦ ������ ������ ���ڿ� ������ Ȯ���ؿ�.';
-    }).catch(()=>toast('������ ���� �� �����.'));
+      $('scanStatus').textContent='라벨 읽기를 누르면 사진의 글자와 색상을 확인해요.';
+    }).catch(()=>toast('사진을 읽을 수 없어요.'));
   };
   $('clearPhoto').onclick=()=>{image='';$('shoePhoto').value='';$('previewWrap').hidden=true;};
   $('scanPhoto').onclick=()=>scanLabel(image,form);
@@ -159,9 +159,9 @@ function shoeForm(id){
     const record={...s,...f,id:old?.id||uid(),photo:image,model:f.model.trim(),brand:f.brand.trim(),
       nickname:f.nickname.trim(),price:f.price===''?'':Number(f.price),baseKm:num(f.baseKm),targetKm:num(f.targetKm),
       entries:old?.entries||[],logs:old?.logs||[]};
-    if(!record.model){toast('�𵨸��� �Է��� �ּ���.');return;}
+    if(!record.model){toast('모델명을 입력해 주세요.');return;}
     if(old) next.shoes=next.shoes.map(x=>x.id===id?record:x); else next.shoes.unshift(record);
-    await commit(next,old?'�Ź� ������ �����߾��.':'�Ź��� ����߾��.');
+    await commit(next,old?'신발 정보를 수정했어요.':'신발을 등록했어요.');
   };
 }
 function resizePhoto(file){
@@ -197,13 +197,13 @@ function colorHint(src){
       for(let i=0;i<data.length;i+=4){
         const [r,g,b]=[data[i],data[i+1],data[i+2]], max=Math.max(r,g,b), min=Math.min(r,g,b);
         let name;
-        if(max<55) name='����';
-        else if(max-min<24) name=max>210?'ȭ��Ʈ':'�׷���';
-        else if(r>g*1.25 && r>b*1.2) name=g>b*1.3?'������':'����';
-        else if(g>r*1.12 && g>b*1.1) name='�׸�';
-        else if(b>r*1.15 && b>g*1.08) name='����';
-        else if(r>b*1.3 && g>b*1.3) name='���ο�';
-        else name='��Ÿ';
+        if(max<55) name='블랙';
+        else if(max-min<24) name=max>210?'화이트':'그레이';
+        else if(r>g*1.25 && r>b*1.2) name=g>b*1.3?'오렌지':'레드';
+        else if(g>r*1.12 && g>b*1.1) name='그린';
+        else if(b>r*1.15 && b>g*1.08) name='블루';
+        else if(r>b*1.3 && g>b*1.3) name='옐로우';
+        else name='기타';
         counts[name]=(counts[name]||0)+1;
       }
       resolve(Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0]).join(' / '));
@@ -227,7 +227,7 @@ async function scanLabel(image,form){
   if(!image) return;
   const button=$('scanPhoto'), status=$('scanStatus');
   button.disabled=true;
-  status.textContent='����� �� ���ڸ� �а� �־��. ó������ �ν� �ڷḦ �����޾ƿ�.';
+  status.textContent='색상과 라벨 글자를 읽고 있어요. 처음에는 인식 자료를 내려받아요.';
   try{
     const color=await colorHint(image);
     if(!form.elements.color.value) form.elements.color.value=color;
@@ -245,43 +245,43 @@ async function scanLabel(image,form){
     const brand=match?.[0]||brands.find(b=>normalize(b).length>2 && text.includes(normalize(b)));
     if(brand && !form.elements.brand.value) form.elements.brand.value=brand;
     if(match && !form.elements.model.value) form.elements.model.value=match[1];
-    status.textContent=match?'�� �ĺ��� ä�����. ���� �󺧰� ���� ������ �ּ���.':brand?'�귣�� �ĺ��� ������ ä�����. �𵨸��� ���� Ȯ���� �ּ���.':'���� Ȯ������ ���߾��. ����� �𵨸��� ���� Ȯ���� �ּ���.';
+    status.textContent=match?'모델 후보를 채웠어요. 실제 라벨과 비교해 수정해 주세요.':brand?'브랜드 후보와 색상을 채웠어요. 모델명은 직접 확인해 주세요.':'모델을 확인하지 못했어요. 색상과 모델명을 직접 확인해 주세요.';
   }catch{
-    status.textContent='���� �ν� �ڷḦ �ҷ����� ���߾��. ����� �𵨸��� ���� Ȯ���� �ּ���.';
+    status.textContent='글자 인식 자료를 불러오지 못했어요. 색상과 모델명을 직접 확인해 주세요.';
   }finally{button.disabled=false;}
 }
 function detail(id){
   const s=state.shoes.find(x=>x.id===id);if(!s)return;
-  const facts=[['�귣��',s.brand],['��',s.model],['����',s.color],['������',s.purchaseDate],
-    ['����',s.price!=='' && s.price!=null?Number(s.price).toLocaleString('ko-KR')+'��':''],
-    ['����ó',s.seller],['���� ���',s.method]].filter(([,v])=>v);
+  const facts=[['브랜드',s.brand],['모델',s.model],['색상',s.color],['구입일',s.purchaseDate],
+    ['가격',s.price!=='' && s.price!=null?Number(s.price).toLocaleString('ko-KR')+'원':''],
+    ['구입처',s.seller],['구입 방법',s.method]].filter(([,v])=>v);
   const entries=[...(s.entries||[]),...(s.logs||[])].sort((a,b)=>b.date.localeCompare(a.date));
   show(title(s),`${photo(s,'detail-photo')}<span class="tag">${esc(category(s.category))}</span>
     <dl class="facts">${facts.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-    ${s.notes?`<h3 class="subhead">Ư¡ �޸�</h3><p class="notice">${esc(s.notes)}</p>`:''}
-    ${s.category==='run'?`<h3 class="subhead">���� �Ÿ�</h3>${progress(s)}<p class="hint">���� ��� ${km(s.baseKm)} km ����</p>
-      <div class="row"><button class="secondary" data-quick="1">��1 km</button><button class="secondary" data-quick="5">��5 km</button><button class="secondary" data-quick="10">��10 km</button></div>`:''}
-    <div class="actions"><button class="primary" id="addEntry">${s.category==='run'?'Ȱ�� �߰�':'���� �α� �߰�'}</button>
-      ${s.category==='run'?'<button class="secondary" id="addLog">���� �α�</button>':''}
-      <button class="secondary" id="editShoe">�Ź� ����</button></div>
-    <h3 class="subhead">Ȱ���� ���� �α�</h3>
-    ${entries.length?entries.map(e=>`<div class="entry"><div class="entry-top"><b>${esc(e.date)} �� ${esc(e.type||'����')}</b><span>${e.distance!=null?km(e.distance)+' km':''}</span></div>
+    ${s.notes?`<h3 class="subhead">특징 메모</h3><p class="notice">${esc(s.notes)}</p>`:''}
+    ${s.category==='run'?`<h3 class="subhead">누적 거리</h3>${progress(s)}<p class="hint">기존 기록 ${km(s.baseKm)} km 포함</p>
+      <div class="row"><button class="secondary" data-quick="1">＋1 km</button><button class="secondary" data-quick="5">＋5 km</button><button class="secondary" data-quick="10">＋10 km</button></div>`:''}
+    <div class="actions"><button class="primary" id="addEntry">${s.category==='run'?'활동 추가':'착용 로그 추가'}</button>
+      ${s.category==='run'?'<button class="secondary" id="addLog">착용 로그</button>':''}
+      <button class="secondary" id="editShoe">신발 수정</button></div>
+    <h3 class="subhead">활동과 착용 로그</h3>
+    ${entries.length?entries.map(e=>`<div class="entry"><div class="entry-top"><b>${esc(e.date)} · ${esc(e.type||'착용')}</b><span>${e.distance!=null?km(e.distance)+' km':''}</span></div>
       ${e.place?`<p class="muted">${esc(e.place)}</p>`:''}${e.memo?`<p>${esc(e.memo)}</p>`:''}
-      ${photoOk(e.photo)?`<img class="photo-preview" src="${esc(e.photo)}" alt="�α� ����">`:''}
-      <button class="text-btn" data-edit-entry="${esc(e.id)}">����</button></div>`).join(''):'<p class="muted">���� ����� �����.</p>'}
-    <div class="actions"><button class="danger" id="deleteShoe">�Ź� ����</button></div>`);
+      ${photoOk(e.photo)?`<img class="photo-preview" src="${esc(e.photo)}" alt="로그 사진">`:''}
+      <button class="text-btn" data-edit-entry="${esc(e.id)}">수정</button></div>`).join(''):'<p class="muted">아직 기록이 없어요.</p>'}
+    <div class="actions"><button class="danger" id="deleteShoe">신발 삭제</button></div>`);
   $('editShoe').onclick=()=>shoeForm(id);
   $('addEntry').onclick=()=>entryForm(id,s.category==='run');
   if($('addLog')) $('addLog').onclick=()=>entryForm(id,false);
   content.querySelectorAll('[data-edit-entry]').forEach(b=>b.onclick=()=>entryForm(id,null,b.dataset.editEntry));
   content.querySelectorAll('[data-quick]').forEach(b=>b.onclick=async()=>{
     const next=copy(), shoe=next.shoes.find(x=>x.id===id);
-    shoe.entries.push({id:uid(),date:today(),type:'�Ÿ� �߰�',distance:Number(b.dataset.quick)});
-    if(await commit(next,'�Ÿ��� �߰��߾��.')) detail(id);
+    shoe.entries.push({id:uid(),date:today(),type:'거리 추가',distance:Number(b.dataset.quick)});
+    if(await commit(next,'거리를 추가했어요.')) detail(id);
   });
   $('deleteShoe').onclick=()=>{
-    if(!confirm('�� �Ź߰� ����� ��� ����� �����ұ��?'))return;
-    const next=copy();next.shoes=next.shoes.filter(x=>x.id!==id);commit(next,'�Ź��� �����߾��.');
+    if(!confirm('이 신발과 연결된 모든 기록을 삭제할까요?'))return;
+    const next=copy();next.shoes=next.shoes.filter(x=>x.id!==id);commit(next,'신발을 삭제했어요.');
   };
 }
 function entryForm(id,activity,entryId){
@@ -289,21 +289,21 @@ function entryForm(id,activity,entryId){
   const e=[...(s.entries||[]),...(s.logs||[])].find(x=>x.id===entryId);
   if(e) activity=e.distance!=null;
   let image=e?.photo||'',pending=Promise.resolve();
-  show(e?'��� ����':activity?'���� Ȱ�� �߰�':'���� �α� �߰�',`<form id="entryForm">
-    <div class="fields">${field('��¥','date',e?.date||today(),'type="date" required')}
-      ${activity?field('�Ÿ� (km)','distance',e?.distance??'','type="number" min="0.01" step="0.01" required'):''}
-      <label class="field">����<select name="type">${options((activity?['����','���ɹ� ����','��Ÿ�','Ʈ����','��ȸ','��Ÿ','�Ÿ� �߰�']:['����','����','��Ź','���� Ȯ��','��Ÿ']).map(x=>[x,x]),e?.type||'')}</select></label>
-      ${field('���','place',e?.place,'maxlength="120" full')}
-      <label class="field full">�޸�<textarea name="memo" maxlength="3000" placeholder="���밨�̳� �ٳ�� ���� ���ܿ�.">${esc(e?.memo)}</textarea></label>
-      <label class="field full">���� (����)<input id="entryPhoto" type="file" accept="image/*"></label>
-      <img id="entryPreview" class="photo-preview" ${image?`src="${esc(image)}"`:'hidden'} alt="��� ���� �̸�����">
-      ${image?'<button type="button" class="text-btn" id="clearEntryPhoto">���� �����</button>':''}
-    </div><div class="actions"><button class="primary">����</button><button class="secondary" type="button" id="backDetail">���</button>
-    ${e?'<button class="danger" type="button" id="deleteEntry">��� ����</button>':''}</div></form>`);
+  show(e?'기록 수정':activity?'러닝 활동 추가':'착용 로그 추가',`<form id="entryForm">
+    <div class="fields">${field('날짜','date',e?.date||today(),'type="date" required')}
+      ${activity?field('거리 (km)','distance',e?.distance??'','type="number" min="0.01" step="0.01" required'):''}
+      <label class="field">종류<select name="type">${options((activity?['조깅','저심박 조깅','장거리','트레일','대회','기타','거리 추가']:['착용','구입','세탁','상태 확인','기타']).map(x=>[x,x]),e?.type||'')}</select></label>
+      ${field('장소','place',e?.place,'maxlength="120" full')}
+      <label class="field full">메모<textarea name="memo" maxlength="3000" placeholder="착용감이나 다녀온 곳을 남겨요.">${esc(e?.memo)}</textarea></label>
+      <label class="field full">사진 (선택)<input id="entryPhoto" type="file" accept="image/*"></label>
+      <img id="entryPreview" class="photo-preview" ${image?`src="${esc(image)}"`:'hidden'} alt="기록 사진 미리보기">
+      ${image?'<button type="button" class="text-btn" id="clearEntryPhoto">사진 지우기</button>':''}
+    </div><div class="actions"><button class="primary">저장</button><button class="secondary" type="button" id="backDetail">취소</button>
+    ${e?'<button class="danger" type="button" id="deleteEntry">기록 삭제</button>':''}</div></form>`);
   $('backDetail').onclick=()=>detail(id);
   $('entryPhoto').onchange=()=>{
     const file=$('entryPhoto').files[0];if(!file)return;
-    pending=resizePhoto(file).then(p=>{image=p;$('entryPreview').src=p;$('entryPreview').hidden=false;}).catch(()=>toast('������ ���� �� �����.'));
+    pending=resizePhoto(file).then(p=>{image=p;$('entryPreview').src=p;$('entryPreview').hidden=false;}).catch(()=>toast('사진을 읽을 수 없어요.'));
   };
   if($('clearEntryPhoto')) $('clearEntryPhoto').onclick=()=>{image='';$('entryPreview').hidden=true;$('entryPhoto').value='';};
   $('entryForm').onsubmit=async event=>{
@@ -314,30 +314,30 @@ function entryForm(id,activity,entryId){
     shoe.entries=(shoe.entries||[]).filter(x=>x.id!==entryId);
     shoe.logs=(shoe.logs||[]).filter(x=>x.id!==entryId);
     (activity?shoe.entries:shoe.logs).push(record);
-    if(await commit(next,'����� �����߾��.')) detail(id);
+    if(await commit(next,'기록을 저장했어요.')) detail(id);
   };
   if(e) $('deleteEntry').onclick=async()=>{
-    if(!confirm('�� ����� �����ұ��?'))return;
+    if(!confirm('이 기록을 삭제할까요?'))return;
     const next=copy(),shoe=next.shoes.find(x=>x.id===id);
     shoe.entries=(shoe.entries||[]).filter(x=>x.id!==entryId);
     shoe.logs=(shoe.logs||[]).filter(x=>x.id!==entryId);
-    if(await commit(next,'����� �����߾��.')) detail(id);
+    if(await commit(next,'기록을 삭제했어요.')) detail(id);
   };
 }
 function settings(){
-  show('������ ���',`<p class="notice">�Ź� ������ ����� �� �������� ��⿡ ����ſ�. ������ �����͸� ����ų� �ٸ� ���� �ٲٱ� ���� ��� ������ �����޾� �ּ���.</p>
-    <div class="setting-block"><h3 class="subhead">������ ���</h3><p class="muted">������ ������ �Ź��� ��ü�� JSON ���Ϸ� �����ؿ�.</p>
-    <button class="primary" id="exportData">��� ���� �ٿ�ε�</button></div>
-    <div class="setting-block"><h3 class="subhead">��� ����</h3><p class="muted">�����ϸ� ���� ��⿡ ����� �Ź����� ��� �������� �ٲ��.</p>
-    <label class="field">��� ���� ����<input id="importData" type="file" accept=".json,application/json"></label></div>
-    <div class="setting-block"><h3 class="subhead">�з� ����</h3><p class="muted">�з��� �߰��ϰų� ��� �ִ� ����� �з��� ������ �� �־��.</p>
-    <button class="secondary" id="manageCategories">�з� ����</button></div>
-    <p class="hint">�������� �귣�塤���� ã�� ����� �� ���� �ν��� ����ؿ�. ���� �ν� ������ ��� �ڷḦ ó�� ����� �� �¶��ο��� �����޽��ϴ�. �ν��� �� ��⿡�� ����ſ�.</p>`);
+  show('설정과 백업',`<p class="notice">신발 사진과 기록은 이 브라우저의 기기에 저장돼요. 브라우저 데이터를 지우거나 다른 기기로 바꾸기 전에 백업 파일을 내려받아 주세요.</p>
+    <div class="setting-block"><h3 class="subhead">데이터 백업</h3><p class="muted">사진을 포함한 신발장 전체를 JSON 파일로 저장해요.</p>
+    <button class="primary" id="exportData">백업 파일 다운로드</button></div>
+    <div class="setting-block"><h3 class="subhead">백업 복원</h3><p class="muted">복원하면 현재 기기에 저장된 신발장을 백업 내용으로 바꿔요.</p>
+    <label class="field">백업 파일 선택<input id="importData" type="file" accept=".json,application/json"></label></div>
+    <div class="setting-block"><h3 class="subhead">분류 관리</h3><p class="muted">분류를 추가하거나 비어 있는 사용자 분류를 삭제할 수 있어요.</p>
+    <button class="secondary" id="manageCategories">분류 관리</button></div>
+    <p class="hint">사진에서 브랜드·모델을 찾는 기능은 라벨 글자 인식을 사용해요. 글자 인식 도구와 언어 자료를 처음 사용할 때 온라인에서 내려받습니다. 인식은 이 기기에서 진행돼요.</p>`);
   $('exportData').onclick=()=>{
     const blob=new Blob([JSON.stringify({...state,exportedAt:new Date().toISOString()},null,2)],{type:'application/json'});
     const url=URL.createObjectURL(blob),a=document.createElement('a');
     a.href=url;a.download=`shoerack-backup-${today()}.json`;a.click();URL.revokeObjectURL(url);
-    toast('��� ������ �����޾Ҿ��.');
+    toast('백업 파일을 내려받았어요.');
   };
   $('manageCategories').onclick=categoryForm;
   $('importData').onchange=async()=>{
@@ -356,11 +356,11 @@ function settings(){
           entries:(s.entries||[]).filter(e=>e&&typeof e.date==='string').map(e=>({...e,distance:e.distance==null?undefined:num(e.distance),photo:photoOk(e.photo)?e.photo:''})),
           logs:(s.logs||[]).filter(e=>e&&typeof e.date==='string').map(e=>({...e,photo:photoOk(e.photo)?e.photo:''}))
         }))};
-      if(!restored.categories.some(c=>c.id==='daily'))restored.categories.unshift({id:'daily',name:'�ϻ�ȭ'});
-      if(!restored.categories.some(c=>c.id==='run'))restored.categories.push({id:'run',name:'����ȭ'});
-      if(!confirm('���� ����� ����� ������ ��� �������� �ٲܱ��?'))return;
-      if(await commit(restored,'��� ������ �����߾��.'))selected='all';
-    }catch{toast('�Ź��� ��� JSON �������� Ȯ���� �ּ���.');}
+      if(!restored.categories.some(c=>c.id==='daily'))restored.categories.unshift({id:'daily',name:'일상화'});
+      if(!restored.categories.some(c=>c.id==='run'))restored.categories.push({id:'run',name:'러닝화'});
+      if(!confirm('현재 기기의 기록을 선택한 백업 내용으로 바꿀까요?'))return;
+      if(await commit(restored,'백업 내용을 복원했어요.'))selected='all';
+    }catch{toast('신발장 백업 JSON 파일인지 확인해 주세요.');}
   };
 }
 $('addShoe').onclick=()=>shoeForm();
@@ -371,16 +371,15 @@ async function boot(){
     const saved=await readState();
     if(saved&&Array.isArray(saved.categories)&&Array.isArray(saved.shoes)){
       state={...initial(),...saved};
-      if(!state.categories.some(c=>c.id==='daily'))state.categories.unshift({id:'daily',name:'�ϻ�ȭ'});
-      if(!state.categories.some(c=>c.id==='run'))state.categories.push({id:'run',name:'����ȭ'});
+      if(!state.categories.some(c=>c.id==='daily'))state.categories.unshift({id:'daily',name:'일상화'});
+      if(!state.categories.some(c=>c.id==='run'))state.categories.push({id:'run',name:'러닝화'});
     }
     render();
     if('serviceWorker' in navigator && location.protocol.startsWith('http'))
       navigator.serviceWorker.register('./sw.js').catch(()=>{});
   }catch(error){
-    $('shoeGrid').innerHTML='<div class="empty"><h3>��� ����Ҹ� �� �� �����</h3><p>�������� ����Ʈ ������ ������ ����� �� ���ΰ�ħ�� �ּ���.</p></div>';
+    $('shoeGrid').innerHTML='<div class="empty"><h3>기기 저장소를 열 수 없어요</h3><p>브라우저의 사이트 데이터 저장을 허용한 뒤 새로고침해 주세요.</p></div>';
     console.error(error);
   }
 }
 boot();
-
