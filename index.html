@@ -36,9 +36,25 @@
         <g stroke="#697d65" stroke-width="2" opacity=".7"><path d="M59 156 L62 164"/><path d="M78 160 L81 167"/><path d="M253 168 L254 176"/><path d="M275 166 L277 173"/><path d="M294 162 L298 169"/></g>
       </svg>
     </section>
+    <details class="summary-panel" id="runSummary" hidden>
+      <summary>월별 러닝 요약</summary>
+      <div class="summary-body">
+        <label class="summary-month">조회 월 <input id="summaryMonth" type="month"></label>
+        <div id="summaryContent"></div>
+      </div>
+    </details>
     <section class="collection" aria-labelledby="collectionTitle">
       <div class="section-head"><div><p class="eyebrow dark">COLLECTION</p><h2 id="collectionTitle">내 신발</h2></div><button class="primary" id="addShoe" type="button">＋ 신발 등록</button></div>
       <div class="filters" id="filters" aria-label="신발 분류"></div>
+      <div class="collection-tools">
+        <label class="search-field">신발 검색 <input id="shoeSearch" type="search" placeholder="브랜드, 모델, 애칭 검색"></label>
+        <label class="sort-field">정렬 <select id="shoeSort">
+          <option value="recent">최근 등록순</option>
+          <option value="name">이름순</option>
+          <option value="distance">누적 거리순</option>
+          <option value="purchase">구입일순</option>
+        </select></label>
+      </div>
       <div id="shoeGrid" class="shoe-grid"></div>
     </section>
   </main>
