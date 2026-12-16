@@ -28,7 +28,6 @@ self.onmessage=async ({data})=>{
     stage='사진 분석';
     self.postMessage({type:'status',message:'사진에서 브랜드 후보를 비교하고 있어요.'});
     const brands=data.brands;
-    const labels=[...brands.map(b=>`${b} brand running shoe with its logo`),'a shoe with an unknown brand','a shoe without a visible logo'];
     const variants=[data.image];
     // Sideways phone photos can reduce the quality of image matching.
     if(typeof OffscreenCanvas!=='undefined' && typeof createImageBitmap==='function'){
@@ -38,20 +37,43 @@ self.onmessage=async ({data})=>{
           const canvas=new OffscreenCanvas(bitmap.height,bitmap.width);
           const ctx=canvas.getContext('2d');
           ctx.translate(bitmap.height,0);ctx.rotate(Math.PI/2);ctx.drawImage(bitmap,0,0);
-          variants.push(canvas);
+          const crop=new OffscreenCanvas(Math.round(canvas.width*.72),Math.round(canvas.height*.88));
+          crop.getContext('2d').drawImage(canvas,
+            Math.round(canvas.width*.14),Math.round(canvas.height*.06),crop.width,crop.height,
+            0,0,crop.width,crop.height);
+          variants.splice(0,1,canvas,crop);
+        }else{
+          const crop=new OffscreenCanvas(Math.round(bitmap.width*.82),Math.round(bitmap.height*.82));
+          crop.getContext('2d').drawImage(bitmap,
+            Math.round(bitmap.width*.09),Math.round(bitmap.height*.09),crop.width,crop.height,
+            0,0,crop.width,crop.height);
+          variants.push(crop);
         }
         bitmap.close();
       }catch{/* Use the original image when rotation is unavailable. */}
     }
-    const scores=new Map(labels.map(label=>[label,0]));
+    const templates=[
+      brand=>'a photo of a '+brand+' running shoe with the '+brand+' logo',
+      brand=>'a close-up of the '+brand+' logo on a running shoe'
+    ];
+    const totals=new Map([...brands,'unknown brand','no visible logo'].map(label=>[label,0]));
+    let comparisons=0;
     for(const variant of variants){
-      const result=await classifier(variant,labels);
-      for(const r of result)scores.set(r.label,scores.get(r.label)+(r.score||0));
+      for(const template of templates){
+        const labels=[...brands.map(template),'a running shoe with an unknown brand','a running shoe with no visible logo'];
+        const result=await classifier(variant,labels);
+        for(const r of result){
+          const brand=brands.find(b=>r.label===template(b));
+          const key=brand|| (r.label.includes('unknown brand')?'unknown brand':'no visible logo');
+          totals.set(key,totals.get(key)+(r.score||0));
+        }
+        comparisons++;
+      }
     }
-    const ranked=[...scores].sort((a,b)=>b[1]-a[1]);
-    const candidates=ranked.slice(0,3).map(([label])=>brands.find(b=>label===`${b} brand running shoe with its logo`)).filter(Boolean);
-    const uncertain=!brands.some(b=>ranked[0]?.[0]===`${b} brand running shoe with its logo`);
-    self.postMessage({type:'result',candidates,uncertain});
+    const ranked=[...brands].map(brand=>[brand,totals.get(brand)/comparisons]).sort((a,b)=>b[1]-a[1]);
+    const candidates=ranked.slice(0,5).map(([brand])=>brand);
+    const uncertain=Math.max(totals.get('unknown brand'),totals.get('no visible logo'))/comparisons>ranked[0][1];
+    self.postMessage({type:'result',candidates,uncertain,allBrands:brands});
   }catch(error){
     const message=String(error?.message||error).replace(/data:[^\s"]+/g,'[사진]').slice(0,400);
     self.postMessage({type:'error',stage,message});

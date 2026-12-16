@@ -191,6 +191,7 @@ function shoeForm(id){
         <span class="hint">로고가 보이는 사진을 비교해 브랜드 후보를 제안해요. 누르면 처음에 약 150MB 이상의 AI 모델과 실행 자료를 인터넷에서 내려받아요. 사진은 기기에서 분석해요. 모델명은 직접 확인해 주세요.</span>
         <label class="check-chip"><input id="visionAuto" type="checkbox" ${visionAuto?'checked':''}> 다음 사진부터 자동 분석</label>
         <span class="hint" id="visionStatus" role="status"></span><div class="row" id="visionCandidates"></div>
+        <details id="visionMore" hidden><summary class="hint">브랜드 전체 보기</summary><div class="row" id="visionAllBrands"></div></details>
         <details id="visionDetails" hidden><summary class="hint">분석 오류 자세히</summary><p class="hint" id="visionError"></p></details>
       </div>
       <label class="field">분류<select name="category" id="shoeCategory">${options(state.categories.map(c=>[c.id,c.name]),s.category)}</select></label>
@@ -228,6 +229,8 @@ function shoeForm(id){
     stopVision();
     form.querySelector('#visionStatus').textContent='';
     form.querySelector('#visionCandidates').replaceChildren();
+    form.querySelector('#visionAllBrands').replaceChildren();
+    form.querySelector('#visionMore').hidden=true;
     form.querySelector('#visionDetails').hidden=true;
   };
   $('visionAuto').onchange=e=>{visionAuto=e.target.checked;};
@@ -251,12 +254,18 @@ function shoeForm(id){
           return;
         }
         if(data.type==='result'){
-          status.textContent=data.uncertain?'로고를 확실히 구별하기 어려워요. 아래 후보를 확인해 주세요.':'사진과 비슷한 브랜드 후보예요. 맞는 브랜드를 선택해 주세요.';
-          for(const brand of data.candidates){
+          const choices=data.uncertain?data.allBrands:data.candidates;
+          status.textContent=data.uncertain?'브랜드가 확실하지 않아 전체 후보를 보여드려요. 맞는 브랜드를 선택해 주세요.':'사진과 비슷한 브랜드 후보예요. 맞는 브랜드를 선택해 주세요.';
+          const addBrandChoice=(target,brand)=>{
             const pick=document.createElement('button');
             pick.type='button';pick.className='secondary';pick.textContent=brand;
-            pick.onclick=()=>{form.elements.brand.value=brand;status.textContent=brand+' 브랜드를 선택했어요.';list.replaceChildren();};
-            list.append(pick);
+            pick.onclick=()=>{form.elements.brand.value=brand;status.textContent=brand+' 브랜드를 선택했어요.';list.replaceChildren();form.querySelector('#visionAllBrands').replaceChildren();form.querySelector('#visionMore').hidden=true;};
+            target.append(pick);
+          };
+          for(const brand of choices)addBrandChoice(list,brand);
+          if(!data.uncertain && data.allBrands.length>data.candidates.length){
+            for(const brand of data.allBrands)addBrandChoice(form.querySelector('#visionAllBrands'),brand);
+            form.querySelector('#visionMore').hidden=false;
           }
         }
       };
