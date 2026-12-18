@@ -26,3 +26,9 @@ dialog{width:min(610px,calc(100% - 24px));max-height:90dvh;border:1px solid var(
 .photo-thumb{flex:0 0 78px;display:flex;flex-direction:column;align-items:center;gap:4px;border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:4px;color:var(--ink);font-size:11px}
 .photo-thumb img{width:68px;height:54px;object-fit:cover;border-radius:6px}
 .photo-thumb.selected{border:2px solid var(--green);padding:3px;background:#e9eedc}
+.lens-panel{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px}
+.lens-panel summary{cursor:pointer;font-weight:700}
+.lens-panel .field{margin:10px 0}
+.lens-panel button{margin:4px 0}
+.lens-panel a{color:#47653c;font-size:14px}
+#lensComparison p{margin:5px 0}

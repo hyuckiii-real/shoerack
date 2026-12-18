@@ -208,6 +208,16 @@ function shoeForm(id){
         <details id="visionBreakdown" hidden><summary class="hint">사진별 분석 결과</summary><div id="visionPerPhoto"></div></details>
         <details id="visionMore" hidden><summary class="hint">브랜드 전체 보기</summary><div class="row" id="visionAllBrands"></div></details>
         <details id="visionDetails" hidden><summary class="hint">분석 오류 자세히</summary><p class="hint" id="visionError"></p></details>
+        <details class="lens-panel"><summary>Google 렌즈로 검색하고 결과 대조</summary>
+          <p class="hint">선택한 사진을 공유해 Google 렌즈에서 검색해 보세요. 공유 목록에 렌즈가 없으면 Google 포토에서 사진을 열고 렌즈를 선택할 수 있어요.</p>
+          <button class="secondary" id="shareLensPhoto" type="button">선택한 사진 공유</button>
+          <a id="openLens" href="https://lens.google/" target="_blank" rel="noopener noreferrer">Google 렌즈 열기</a>
+          <label class="field">렌즈 검색 결과 이름이나 링크<textarea name="lensEvidence" id="lensEvidence" maxlength="3000" placeholder="렌즈에서 찾은 상품명 또는 링크를 붙여 주세요.">${esc(s.lensEvidence)}</textarea></label>
+          <label class="field">신발 라벨 글자 (선택)<textarea name="labelEvidence" id="labelEvidence" maxlength="2000" placeholder="브랜드, 모델명, 제품 코드를 입력해 주세요.">${esc(s.labelEvidence)}</textarea></label>
+          <button class="secondary" id="copyLabelEvidence" type="button">읽은 라벨 글자 가져오기</button>
+          <button class="secondary" id="compareLens" type="button">검색 결과 대조</button>
+          <div id="lensComparison" class="notice" role="status" hidden></div>
+        </details>
       </div>
       <label class="field">분류<select name="category" id="shoeCategory">${options(state.categories.map(c=>[c.id,c.name]),s.category)}</select></label>
       ${field('애칭','nickname',s.nickname,'maxlength="60"')}
@@ -289,6 +299,51 @@ function shoeForm(id){
     $('photoStatus').textContent='대표 사진을 변경했어요.';
   };
   $('visionAuto').onchange=e=>{visionAuto=e.target.checked;};
+  $('openLens').onclick=openExternalLink;
+  $('shareLensPhoto').onclick=async()=>{
+    const src=photos[active];
+    if(!src)return;
+    try{
+      if(window.ShoeRackNative?.sharePhoto){await window.ShoeRackNative.sharePhoto(src);return;}
+      const blob=await (await fetch(src)).blob();
+      const file=new File([blob],'shoerack-photo.jpg',{type:'image/jpeg'});
+      if(navigator.canShare?.({files:[file]})){
+        await navigator.share({files:[file],title:'신발 사진'});return;
+      }
+      const link=document.createElement('a');
+      link.href=src;link.download='shoerack-photo.jpg';link.click();
+      toast('사진을 저장했어요. Google 렌즈에서 열어 주세요.');
+    }catch{toast('사진 공유를 취소했거나 공유할 수 없어요.');}
+  };
+  $('copyLabelEvidence').onclick=()=>{
+    const output=$('scanText');
+    if(output.hidden || !output.textContent || output.textContent==='읽힌 글자가 없어요.'){
+      toast('먼저 선택한 사진의 라벨을 읽거나 직접 입력해 주세요.');return;
+    }
+    $('labelEvidence').value=output.textContent;
+  };
+  $('compareLens').onclick=()=>{
+    const box=$('lensComparison');
+    box.hidden=false;box.replaceChildren();
+    const result=compareLensEvidence($('lensEvidence').value,$('labelEvidence').value,
+      form.elements.brand.value,form.elements.model.value);
+    for(const line of result.lines){
+      const p=document.createElement('p');p.textContent=line;box.append(p);
+    }
+    if(result.brand){
+      const pick=document.createElement('button');pick.type='button';pick.className='secondary';
+      pick.textContent=result.brand+' 브랜드 적용';
+      pick.onclick=()=>{form.elements.brand.value=result.brand;toast('브랜드를 적용했어요.');};
+      box.append(pick);
+    }
+    if(result.query){
+      const link=document.createElement('a');
+      link.href='https://www.google.com/search?q='+encodeURIComponent(result.query);
+      link.target='_blank';link.rel='noopener noreferrer';link.textContent='제품 정보 검색해서 확인';
+      link.onclick=openExternalLink;
+      box.append(link);
+    }
+  };
   const startVision=()=>{
     const selectedPhotos=photos.map((src,i)=>({src,index:i})).filter(p=>!excluded.has(p.src))
       .sort((a,b)=>a.src<b.src?-1:a.src>b.src?1:0);
@@ -432,6 +487,48 @@ const models = [
   ['ASICS','Novablast'],['ASICS','Gel Nimbus'],['HOKA','Clifton'],['HOKA','Mach'],
   ['New Balance','Fresh Foam'],['Li Ning','Red Hare 9 Ultra'],['Saucony','Endorphin Speed']
 ];
+const brandAliases={
+  Nike:['나이키'],adidas:['아디다스'],Brooks:['브룩스'],ASICS:['아식스'],
+  'New Balance':['뉴발란스','뉴발'],HOKA:['호카'],Saucony:['써코니','사코니'],
+  PUMA:['푸마'],On:['온러닝','온 러닝'], 'Li Ning':['리닝'],Mizuno:['미즈노'],
+  Salomon:['살로몬'],Reebok:['리복'],'Under Armour':['언더아머'],
+  Converse:['컨버스'],Vans:['반스']
+};
+function openExternalLink(event){
+  if(!window.ShoeRackNative?.openExternal)return;
+  event.preventDefault();
+  window.ShoeRackNative.openExternal(event.currentTarget.href).catch(()=>toast('링크를 열 수 없어요.'));
+}
+function compareLensEvidence(lens,label,enteredBrand,enteredModel){
+  const normalize=value=>String(value||'').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+  const mentions=(text,brand)=>{
+    const lower=String(text||'').toLowerCase();
+    const name=String(brand||'').toLowerCase();
+    if(!name)return false;
+    let pos=lower.indexOf(name);
+    while(pos>=0){
+      if(!/[a-z0-9]/.test(lower[pos-1]||'') && !/[a-z0-9]/.test(lower[pos+name.length]||'') &&
+        (brand!=='On' || /\bOn\b/.test(text) || /\bon running\b/i.test(text)))return true;
+      pos=lower.indexOf(name,pos+name.length);
+    }
+    const aliases=Object.hasOwn(brandAliases,brand)?brandAliases[brand]:[];
+    return aliases.some(alias=>lower.includes(alias.toLowerCase()));
+  };
+  const found=brands.filter(b=>mentions(lens,b));
+  const chosen=found.length===1?found[0]:found.find(b=>normalize(b)===normalize(enteredBrand));
+  const lines=[];
+  lines.push(found.length?'검색 결과에 나온 브랜드 · '+found.join(', '):'검색 결과에서 등록된 브랜드 이름을 찾지 못했어요.');
+  if(chosen)lines.push(mentions(label,chosen)?'라벨에도 같은 브랜드 문구가 있어요.':'라벨에서 같은 브랜드 문구를 확인하지 못했어요.');
+  if(enteredBrand)lines.push(mentions(lens,enteredBrand)?'입력한 브랜드가 검색 결과에 있어요.':'입력한 브랜드가 검색 결과와 일치하는지 확인해 주세요.');
+  const model=enteredModel||models.find(([b,m])=>(!chosen||b===chosen)&&normalize(lens).includes(normalize(m)))?.[1]||'';
+  if(model)lines.push(normalize(lens).includes(normalize(model))?'모델명이 검색 결과에 있어요.':'입력한 모델명을 검색 결과에서 찾지 못했어요.');
+  const codes=text=>String(text||'').toUpperCase().match(/\b(?:[A-Z]{2}\d{4}(?:-\d{3})?|[A-Z]\d[A-Z0-9]{5,9}(?:-\d{3})?|\d{4}[A-Z][A-Z0-9]{4,10})\b/g)||[];
+  const lensCodes=codes(lens),labelCodes=codes(label),shared=[...new Set(lensCodes.filter(c=>labelCodes.includes(c)))];
+  if(shared.length)lines.push('양쪽에 나온 제품 코드 · '+shared.join(', '));
+  else if(lensCodes.length||labelCodes.length)lines.push('제품 코드가 양쪽에서 일치하는지 직접 확인해 주세요.');
+  lines.push('문구를 대조한 결과예요. 판매 페이지나 제조사 정보까지 확인해야 모델을 확정할 수 있어요.');
+  return {lines,brand:chosen,query:[chosen||enteredBrand,model,shared[0]||lensCodes[0]].filter(Boolean).join(' ')};
+}
 function colorHint(src){
   return new Promise(resolve=>{
     const img=new Image();
@@ -712,7 +809,7 @@ let installPrompt=null;
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;});
 window.addEventListener('appinstalled',()=>{installPrompt=null;});
 function settings(){
-  show('설정과 백업',`<p class="hint">신발장 0.2 · 사진 최대 6장</p><p class="notice">신발 사진과 기록은 이 브라우저의 기기에 저장돼요. 브라우저 데이터를 지우거나 다른 기기로 바꾸기 전에 백업 파일을 내려받아 주세요.</p>
+  show('설정과 백업',`<p class="hint">신발장 0.3 · 렌즈 결과 대조</p><p class="notice">신발 사진과 기록은 이 브라우저의 기기에 저장돼요. 브라우저 데이터를 지우거나 다른 기기로 바꾸기 전에 백업 파일을 내려받아 주세요.</p>
     <div class="setting-block"><h3 class="subhead">데이터 백업</h3><p class="muted">사진을 포함한 신발장 전체를 JSON 파일로 저장해요.</p>
     <button class="primary" id="exportData">백업 파일 다운로드</button></div>
     <div class="setting-block"><h3 class="subhead">백업 복원</h3><p class="muted">복원하면 현재 기기에 저장된 신발장을 백업 내용으로 바꿔요.</p>
