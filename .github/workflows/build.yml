@@ -1,0 +1,41 @@
+name: Build Shoe Rack
+
+on:
+  push:
+    branches:
+      - main
+      - 'codex/**'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Check JavaScript syntax
+        run: |
+          node --check app.js
+          node --check vision-worker.js
+          node --check sw.js
+          node --check server.mjs
+      - name: Prepare web app
+        run: |
+          mkdir dist
+          cp index.html styles.css app.js vision-worker.js sw.js manifest.webmanifest icon.svg dist/
+      - name: Upload web app
+        uses: actions/upload-artifact@v7
+        with:
+          name: shoerack-web
+          path: dist/
+          if-no-files-found: error

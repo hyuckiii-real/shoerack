@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#192821">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./styles.css">
+  <title>신발장 | Shoe Rack</title>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-inner">
+      <a class="brand" href="./" aria-label="신발장 홈"><img src="./icon.svg" alt=""><span>신발장 <small>SHOE RACK</small></span></a>
+      <button class="quiet" id="settingsBtn" type="button">설정 · 백업</button>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="hero" aria-labelledby="heroTitle">
+      <div class="hero-copy">
+        <p class="eyebrow">MY SHOE COLLECTION</p>
+        <h1 id="heroTitle">나의 신발장</h1>
+        <p class="hero-desc">한 켤레씩 모으는 구입과 착용의 기록</p>
+        <div class="stats"><div><strong id="shoeCount">0</strong><span>보유 신발</span></div><div><strong id="runDistance">0 km</strong><span>러닝 누적 거리</span></div></div>
+      </div>
+      <svg class="hero-art" viewBox="0 0 360 210" aria-hidden="true">
+        <defs><linearGradient id="sole" x2="0" y2="1"><stop stop-color="#e9f1dd"/><stop offset="1" stop-color="#a9b7a6"/></linearGradient><linearGradient id="upper" x2="1" y2="1"><stop stop-color="#dcebb5"/><stop offset="1" stop-color="#779966"/></linearGradient></defs>
+        <ellipse cx="185" cy="177" rx="145" ry="14" fill="#101c17" opacity=".45"/>
+        <path d="M38 130 Q45 105 64 77 L79 44 Q88 36 101 51 L128 76 Q140 84 154 75 L175 60 Q188 62 202 84 L228 110 Q246 122 282 129 Q310 133 320 147 L317 159 Q302 171 264 172 L84 163 Q46 160 36 148Z" fill="url(#upper)" stroke="#e0edcb" stroke-width="2"/>
+        <path d="M37 137 Q67 150 103 148 L212 153 Q272 159 320 145 L321 160 Q303 177 260 177 L79 167 Q46 165 34 153Z" fill="url(#sole)" stroke="#dce5d4" stroke-width="2"/>
+        <path d="M78 51 Q90 56 111 84 Q122 96 140 93 L155 83 L143 74 Q125 86 107 62 L94 46Z" fill="#344a35"/>
+        <path d="M65 112 Q92 103 120 116 L160 136 L224 139 L191 107 L169 91 L145 104 L111 98 L86 83Z" fill="#9db57c" opacity=".85"/>
+        <path d="M105 111 L141 123 L184 99 L192 106 L147 137 L108 124Z" fill="#344a35"/>
+        <g stroke="#eff5de" stroke-width="4" stroke-linecap="round"><path d="M151 85 L171 94"/><path d="M161 80 L181 90"/><path d="M171 76 L190 85"/><path d="M182 79 L198 92"/></g>
+        <g stroke="#697d65" stroke-width="2" opacity=".7"><path d="M59 156 L62 164"/><path d="M78 160 L81 167"/><path d="M253 168 L254 176"/><path d="M275 166 L277 173"/><path d="M294 162 L298 169"/></g>
+      </svg>
+    </section>
+    <details class="summary-panel" id="runSummary" hidden>
+      <summary>월별 러닝 요약</summary>
+      <div class="summary-body">
+        <label class="summary-month">조회 월 <input id="summaryMonth" type="month"></label>
+        <div id="summaryContent"></div>
+      </div>
+    </details>
+    <details class="summary-panel" id="shoeSuggestion" hidden>
+      <summary>오늘 신을 러닝화 고르기</summary>
+      <div class="summary-body">
+        <label class="summary-month">러닝 목적 <select id="runPurpose"></select></label>
+        <div id="suggestionContent"></div>
+      </div>
+    </details>
+    <section class="collection" aria-labelledby="collectionTitle">
+      <div class="section-head"><div><p class="eyebrow dark">COLLECTION</p><h2 id="collectionTitle">내 신발</h2></div><button class="primary" id="addShoe" type="button">＋ 신발 등록</button></div>
+      <div class="filters" id="filters" aria-label="신발 분류"></div>
+      <div class="collection-tools">
+        <label class="search-field">신발 검색 <input id="shoeSearch" type="search" placeholder="브랜드, 모델, 애칭 검색"></label>
+        <label class="sort-field">정렬 <select id="shoeSort">
+          <option value="recent">최근 등록순</option>
+          <option value="name">이름순</option>
+          <option value="distance">누적 거리순</option>
+          <option value="purchase">구입일순</option>
+        </select></label>
+      </div>
+      <div id="shoeGrid" class="shoe-grid"></div>
+    </section>
+  </main>
+  <dialog id="modal"><div id="modalContent"></div></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
