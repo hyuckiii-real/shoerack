@@ -22,3 +22,7 @@ dialog{width:min(610px,calc(100% - 24px));max-height:90dvh;border:1px solid var(
 .check-chip input{width:auto;padding:0;margin:0}
 .suggestion-row{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:transparent;color:var(--ink);padding:12px 0;gap:12px}
 .suggestion-row b{display:block}.suggestion-row span{font-size:13px;color:var(--muted)}
+.photo-strip{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 8px}
+.photo-thumb{flex:0 0 78px;display:flex;flex-direction:column;align-items:center;gap:4px;border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:4px;color:var(--ink);font-size:11px}
+.photo-thumb img{width:68px;height:54px;object-fit:cover;border-radius:6px}
+.photo-thumb.selected{border:2px solid var(--green);padding:3px;background:#e9eedc}

@@ -1,4 +1,4 @@
-const CACHE='shoerack-shell-v6';
+const CACHE='shoerack-shell-v7';
 const FILES=['./','./index.html','./styles.css','./app.js','./vision-worker.js','./manifest.webmanifest','./icon.svg'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(

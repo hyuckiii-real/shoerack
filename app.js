@@ -66,6 +66,12 @@ function total(shoe){ return num((Number(shoe.baseKm)||0) + (shoe.entries||[]).r
 function category(id){ return state.categories.find(c=>c.id===id)?.name ?? '기타'; }
 function title(shoe){ return shoe.nickname || shoe.model || shoe.brand || '이름 없는 신발'; }
 function photoOk(value){ return typeof value === 'string' && /^data:image\/(jpeg|png|webp);base64,/i.test(value); }
+const MAX_SHOE_PHOTOS=6;
+const photoAngles=['옆면','윗면','뒤꿈치','밑창','라벨','기타'];
+function shoePhotos(shoe){
+  const list=Array.isArray(shoe?.photos)?shoe.photos:[];
+  return [...new Set([...list,shoe?.photo].filter(photoOk))].slice(0,MAX_SHOE_PHOTOS);
+}
 function photo(shoe, cls=''){
   return `<div class="card-photo ${cls}">${photoOk(shoe.photo) ? `<img src="${esc(shoe.photo)}" alt="${esc(title(shoe))}">` : '<img class="placeholder" src="./icon.svg" alt="">'}</div>`;
 }
@@ -179,18 +185,27 @@ function categoryForm(){
 }
 function shoeForm(id){
   const old=state.shoes.find(s=>s.id===id);
-  let image=old?.photo||'', pending=Promise.resolve(), photoVersion=0, visionWorker, visionTimer;
+  let photos=shoePhotos(old), angles=photos.map(p=>photoAngles.includes(old?.photoAngles?.[old?.photos?.indexOf(p)])?old.photoAngles[old.photos.indexOf(p)]:''),
+    active=0,pending=Promise.resolve(),visionWorker,visionTimer,cachedVisionKey='',cachedVisionResult;
+  const excluded=new Set();
   const s=old||{category:selected==='all'?'daily':selected};
   show(old?'신발 수정':'신발 등록',`<form id="shoeForm">
     <div class="fields">
-      <label class="field full">대표 사진 · 갤러리<input id="shoePhoto" type="file" accept="image/*"><span class="hint">또는 아래에서 카메라로 촬영할 수 있어요.</span></label>
+      <label class="field full">사진 추가 · 갤러리<input id="shoePhoto" type="file" accept="image/*" multiple><span class="hint">여러 장을 선택하거나 나눠 추가해 주세요. 최대 6장까지 저장해요.</span></label>
       <label class="field full">카메라로 촬영<input id="shoeCamera" type="file" accept="image/*" capture="environment"></label>
       <span class="hint field full" id="photoStatus" role="status"></span>
-      <div class="field full" id="previewWrap" ${image?'':'hidden'}><img id="preview" class="photo-preview" ${image?`src="${esc(image)}"`:''} alt="대표 사진 미리보기"><div class="row"><button class="text-btn" id="scanPhoto" type="button">라벨 글자 읽기</button><button class="text-btn" id="clearPhoto" type="button">사진 지우기</button></div><span class="hint" id="scanStatus" role="status">신발 안쪽 라벨이나 박스의 영문 모델명을 가까이 찍어 주세요.</span><pre id="scanText" class="notice" hidden></pre>
+      <div class="field full" id="previewWrap" ${photos.length?'':'hidden'}>
+        <div class="photo-strip" id="photoStrip"></div>
+        <img id="preview" class="photo-preview" alt="선택한 사진 미리보기">
+        <label class="field">사진 각도<select id="photoAngle"></select></label>
+        <div class="row"><button class="text-btn" id="makePrimary" type="button">대표 사진으로 지정</button><button class="text-btn" id="clearPhoto" type="button">선택한 사진 삭제</button></div>
+        <label class="check-chip"><input id="usePhoto" type="checkbox"> 이 사진을 브랜드 분석에 사용</label>
+        <div class="row"><button class="text-btn" id="scanPhoto" type="button">선택한 사진의 라벨 읽기</button></div><span class="hint" id="scanStatus" role="status">신발 안쪽 라벨이나 박스의 영문 모델명을 가까이 찍어 주세요.</span><pre id="scanText" class="notice" hidden></pre>
         <button class="secondary" id="visionPhoto" type="button">사진으로 브랜드 후보 찾기 · 실험</button>
-        <span class="hint">로고가 보이는 사진을 비교해 브랜드 후보를 제안해요. 누르면 처음에 약 150MB 이상의 AI 모델과 실행 자료를 인터넷에서 내려받아요. 사진은 기기에서 분석해요. 모델명은 직접 확인해 주세요.</span>
+        <span class="hint">선택한 사진들의 로고를 함께 비교해요. 옆면과 다른 각도를 추가하면 결과를 비교할 수 있어요. 처음에 약 150MB 이상의 AI 모델 자료를 내려받아요. 사진은 기기에서 분석해요.</span>
         <label class="check-chip"><input id="visionAuto" type="checkbox" ${visionAuto?'checked':''}> 다음 사진부터 자동 분석</label>
         <span class="hint" id="visionStatus" role="status"></span><div class="row" id="visionCandidates"></div>
+        <details id="visionBreakdown" hidden><summary class="hint">사진별 분석 결과</summary><div id="visionPerPhoto"></div></details>
         <details id="visionMore" hidden><summary class="hint">브랜드 전체 보기</summary><div class="row" id="visionAllBrands"></div></details>
         <details id="visionDetails" hidden><summary class="hint">분석 오류 자세히</summary><p class="hint" id="visionError"></p></details>
       </div>
@@ -232,19 +247,58 @@ function shoeForm(id){
     form.querySelector('#visionAllBrands').replaceChildren();
     form.querySelector('#visionMore').hidden=true;
     form.querySelector('#visionDetails').hidden=true;
+    form.querySelector('#visionBreakdown').hidden=true;
+    form.querySelector('#visionPerPhoto').replaceChildren();
+  };
+  const refreshPhotos=()=>{
+    const wrap=$('previewWrap'), strip=$('photoStrip');
+    wrap.hidden=!photos.length;
+    strip.replaceChildren();
+    if(!photos.length)return;
+    active=Math.max(0,Math.min(active,photos.length-1));
+    $('preview').src=photos[active];
+    $('photoAngle').innerHTML=options([['','각도 선택'],...photoAngles.map(a=>[a,a])],angles[active]||'');
+    $('makePrimary').disabled=active===0;
+    $('usePhoto').checked=!excluded.has(photos[active]);
+    $('scanText').hidden=true;
+    $('scanText').textContent='';
+    $('scanStatus').textContent='선택한 사진의 라벨을 읽을 수 있어요.';
+    scans.delete(form);
+    $('scanPhoto').disabled=false;
+    photos.forEach((src,i)=>{
+      const pick=document.createElement('button');
+      pick.type='button';pick.className='photo-thumb'+(i===active?' selected':'');
+      pick.setAttribute('aria-pressed',String(i===active));
+      const img=document.createElement('img');img.src=src;img.alt='사진 '+(i+1);
+      const label=document.createElement('span');label.textContent=(i===0?'대표 · ':'')+(angles[i]||'사진 '+(i+1));
+      pick.append(img,label);
+      pick.onclick=()=>{active=i;refreshPhotos();};
+      strip.append(pick);
+    });
+  };
+  $('photoAngle').onchange=e=>{angles[active]=e.target.value;refreshPhotos();};
+  $('usePhoto').onchange=e=>{
+    if(e.target.checked)excluded.delete(photos[active]);else excluded.add(photos[active]);
+    resetVision();
+  };
+  $('makePrimary').onclick=()=>{
+    if(!active)return;
+    photos.unshift(photos.splice(active,1)[0]);
+    angles.unshift(angles.splice(active,1)[0]);
+    active=0;resetVision();refreshPhotos();
+    $('photoStatus').textContent='대표 사진을 변경했어요.';
   };
   $('visionAuto').onchange=e=>{visionAuto=e.target.checked;};
   const startVision=()=>{
-    if(!image)return;
+    const selectedPhotos=photos.map((src,i)=>({src,index:i})).filter(p=>!excluded.has(p.src))
+      .sort((a,b)=>a.src<b.src?-1:a.src>b.src?1:0);
+    if(!selectedPhotos.length){$('photoStatus').textContent='브랜드 분석에 사용할 사진을 하나 이상 선택해 주세요.';return;}
     resetVision();
     const button=$('visionPhoto'),status=$('visionStatus'),list=$('visionCandidates');
     button.disabled=true;
     status.textContent='AI 모델을 준비하고 있어요. 연결과 기기 성능에 따라 오래 걸릴 수 있어요.';
-    try{
-      visionWorker=new Worker(new URL('./vision-worker.js',location.href),{type:'module'});
-      modal.addEventListener('close',stopVision,{once:true});
-      visionTimer=setTimeout(()=>{stopVision();status.textContent='시간이 오래 걸려 중단했어요. 연결을 확인하고 다시 시도해 주세요.';},600000);
-      visionWorker.onmessage=({data})=>{
+    const key=JSON.stringify(selectedPhotos.map(p=>p.src));
+    const handleVision=({data})=>{
         if(data.type==='status'){status.textContent=data.message;return;}
         stopVision();
         if(data.type==='error'){
@@ -254,6 +308,7 @@ function shoeForm(id){
           return;
         }
         if(data.type==='result'){
+          cachedVisionKey=key;cachedVisionResult=data;
           const choices=data.uncertain?data.allBrands:data.candidates;
           status.textContent=data.uncertain?'브랜드가 확실하지 않아 전체 후보를 보여드려요. 맞는 브랜드를 선택해 주세요.':'사진과 비슷한 브랜드 후보예요. 맞는 브랜드를 선택해 주세요.';
           const addBrandChoice=(target,brand)=>{
@@ -267,10 +322,32 @@ function shoeForm(id){
             for(const brand of data.allBrands)addBrandChoice(form.querySelector('#visionAllBrands'),brand);
             form.querySelector('#visionMore').hidden=false;
           }
+          if(Array.isArray(data.perPhoto)){
+            const breakdown=form.querySelector('#visionPerPhoto');
+            for(const item of data.perPhoto){
+              const index=selectedPhotos[item.index]?.index;
+              if(index==null)continue;
+              const line=document.createElement('p');
+              line.className='hint';
+              line.textContent='사진 '+(index+1)+(angles[index]?' · '+angles[index]:'')+' → '+item.candidates.join(', ');
+              breakdown.append(line);
+            }
+            form.querySelector('#visionBreakdown').hidden=false;
+            if(data.disagreement)status.textContent='사진별 1순위가 달라 전체 점수를 합쳐 후보를 정했어요. 사진별 결과도 확인해 주세요.';
+          }
         }
-      };
+    };
+    if(key===cachedVisionKey && cachedVisionResult){
+      handleVision({data:cachedVisionResult});
+      return;
+    }
+    try{
+      visionWorker=new Worker(new URL('./vision-worker.js',location.href),{type:'module'});
+      modal.addEventListener('close',stopVision,{once:true});
+      visionTimer=setTimeout(()=>{stopVision();status.textContent='시간이 오래 걸려 중단했어요. 연결을 확인하고 다시 시도해 주세요.';},600000+120000*(selectedPhotos.length-1));
+      visionWorker.onmessage=handleVision;
       visionWorker.onerror=()=>{stopVision();status.textContent='이 기기에서 브랜드 분석을 시작하지 못했어요. WebView와 인터넷 연결을 확인해 주세요.';};
-      visionWorker.postMessage({image,brands,localRuntime:!!window.ShoeRackNative});
+      visionWorker.postMessage({images:selectedPhotos.map(p=>p.src),brands,localRuntime:!!window.ShoeRackNative});
     }catch{
       stopVision();status.textContent='이 기기에서 브랜드 분석을 시작하지 못했어요.';
     }
@@ -279,35 +356,52 @@ function shoeForm(id){
   $('cancelForm').onclick=()=>old?detail(id):modal.close();
   $('shoeCategory').onchange=()=>{$('runFields').hidden=$('shoeCategory').value!=='run';};
   for(const input of [$('shoePhoto'),$('shoeCamera')]) input.onchange=()=>{
-    const file=input.files[0]; if(!file)return;
-    resetVision();
-    const version=++photoVersion;
+    const files=Array.from(input.files||[]);
+    input.value='';
+    if(!files.length)return;
     $('photoStatus').textContent='사진을 불러오고 있어요.';
-    pending=resizePhoto(file).then(async data=>{
-      if(version!==photoVersion || !form.isConnected)return;
-      image=data; $('preview').src=data; $('previewWrap').hidden=false;
-      $('scanText').hidden=true; $('scanText').textContent='';
-      $('photoStatus').textContent='대표 사진을 불러왔어요.';
-      $('scanStatus').textContent='사진의 영문 라벨을 자동으로 확인해요.';
-      const color=await colorHint(data);
-      if(version===photoVersion && form.isConnected){
+    pending=pending.then(async()=>{
+      let added=0,failed=0;
+      for(const file of files){
+        if(photos.length>=MAX_SHOE_PHOTOS || !form.isConnected)break;
+        try{
+          const data=await resizePhoto(file);
+          if(!form.isConnected)break;
+          if(photos.includes(data))continue;
+          photos.push(data);angles.push('');added++;
+        }catch{failed++;}
+      }
+      if(!form.isConnected)return;
+      resetVision();
+      if(added)active=photos.length-added;
+      refreshPhotos();
+      $('photoStatus').textContent='사진 '+photos.length+'장 · '+added+'장 추가'+(failed?' · 읽기 실패 '+failed+'장':'')+
+        (photos.length>=MAX_SHOE_PHOTOS?' · 최대 6장':'');
+      if(added){
+        const data=photos[active],color=await colorHint(data);
+        if(!form.isConnected || !photos.includes(data))return;
         if(!form.elements.color.value) form.elements.color.value=color;
         scanLabel(data,form);
         if(visionAuto)startVision();
       }
     }).catch(()=>{
-      if(version!==photoVersion || !form.isConnected)return;
-      input.value='';
+      if(!form.isConnected)return;
       $('photoStatus').textContent='사진을 읽지 못했어요. JPG 또는 PNG 사진으로 다시 시도해 주세요.';
     });
   };
-  $('clearPhoto').onclick=()=>{resetVision();++photoVersion;image='';$('shoePhoto').value='';$('shoeCamera').value='';$('previewWrap').hidden=true;$('photoStatus').textContent='사진을 지웠어요.';};
-  $('scanPhoto').onclick=()=>scanLabel(image,form);
+  $('clearPhoto').onclick=()=>{
+    if(!photos.length)return;
+    resetVision();excluded.delete(photos[active]);photos.splice(active,1);angles.splice(active,1);
+    active=Math.min(active,Math.max(0,photos.length-1));refreshPhotos();
+    $('photoStatus').textContent='사진을 삭제했어요.';
+  };
+  $('scanPhoto').onclick=()=>scanLabel(photos[active],form);
+  refreshPhotos();
   form.onsubmit=async e=>{
     e.preventDefault(); await pending;
     const formData=new FormData(form),f=Object.fromEntries(formData);
     const next=copy();
-    const record={...s,...f,id:old?.id||uid(),photo:image,model:f.model.trim(),brand:f.brand.trim(),
+    const record={...s,...f,id:old?.id||uid(),photo:photos[0]||'',photos:[...photos],photoAngles:[...angles],model:f.model.trim(),brand:f.brand.trim(),
       nickname:f.nickname.trim(),price:f.price===''?'':Number(f.price),baseKm:num(f.baseKm),targetKm:num(f.targetKm),
       uses:formData.getAll('uses'),condition:f.condition||'active',entries:old?.entries||[],logs:old?.logs||[]};
     if(!record.model){toast('모델명을 입력해 주세요.');return;}
@@ -430,13 +524,16 @@ async function scanLabel(image,form){
 }
 function detail(id){
   const s=state.shoes.find(x=>x.id===id);if(!s)return;
+  const images=shoePhotos(s);
   const facts=[['브랜드',s.brand],['모델',s.model],['색상',s.color],['구입일',s.purchaseDate],
     ['가격',s.price!=='' && s.price!=null?Number(s.price).toLocaleString('ko-KR')+'원':''],
     ['구입처',s.seller],['구입 방법',s.method],
     ['신발 상태',s.category==='run'?conditions[s.condition||'active']:''],
     ['러닝 용도',s.category==='run'?(s.uses||[]).join(', '):'']].filter(([,v])=>v);
   const entries=[...(s.entries||[]),...(s.logs||[])].sort((a,b)=>b.date.localeCompare(a.date));
-  show(title(s),`${photo(s,'detail-photo')}<span class="tag">${esc(category(s.category))}</span>
+  show(title(s),`<div id="detailGallery">${photo({...s,photo:images[0]||''},'detail-photo')}</div>
+    ${images.length>1?`<div class="photo-strip">${images.map((src,i)=>`<button type="button" class="photo-thumb ${i===0?'selected':''}" data-gallery-index="${i}"><img src="${esc(src)}" alt=""><span>${esc(s.photoAngles?.[i]||'사진 '+(i+1))}</span></button>`).join('')}</div>`:''}
+    <span class="tag">${esc(category(s.category))}</span>
     <dl class="facts">${facts.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
     ${s.notes?`<h3 class="subhead">특징 메모</h3><p class="notice">${esc(s.notes)}</p>`:''}
     ${s.category==='run'?`<h3 class="subhead">누적 거리</h3>${progress(s)}<p class="hint">기존 기록 ${km(s.baseKm)} km 포함</p>
@@ -451,6 +548,14 @@ function detail(id){
       ${photoOk(e.photo)?`<img class="photo-preview" src="${esc(e.photo)}" alt="로그 사진">`:''}
       <button class="text-btn" data-edit-entry="${esc(e.id)}">수정</button></div>`).join(''):'<p class="muted">아직 기록이 없어요.</p>'}
     <div class="actions"><button class="danger" id="deleteShoe">신발 삭제</button></div>`);
+  for(const thumb of content.querySelectorAll('[data-gallery-index]')){
+    thumb.onclick=()=>{
+      const index=Number(thumb.dataset.galleryIndex);
+      const main=$('detailGallery').querySelector('img');
+      if(main)main.src=images[index];
+      for(const item of content.querySelectorAll('[data-gallery-index]'))item.classList.toggle('selected',item===thumb);
+    };
+  }
   $('editShoe').onclick=()=>shoeForm(id);
   $('addEntry').onclick=()=>entryForm(id,s.category==='run');
   if($('addLog')) $('addLog').onclick=()=>entryForm(id,false);
@@ -607,7 +712,7 @@ let installPrompt=null;
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;});
 window.addEventListener('appinstalled',()=>{installPrompt=null;});
 function settings(){
-  show('설정과 백업',`<p class="notice">신발 사진과 기록은 이 브라우저의 기기에 저장돼요. 브라우저 데이터를 지우거나 다른 기기로 바꾸기 전에 백업 파일을 내려받아 주세요.</p>
+  show('설정과 백업',`<p class="hint">신발장 0.2 · 사진 최대 6장</p><p class="notice">신발 사진과 기록은 이 브라우저의 기기에 저장돼요. 브라우저 데이터를 지우거나 다른 기기로 바꾸기 전에 백업 파일을 내려받아 주세요.</p>
     <div class="setting-block"><h3 class="subhead">데이터 백업</h3><p class="muted">사진을 포함한 신발장 전체를 JSON 파일로 저장해요.</p>
     <button class="primary" id="exportData">백업 파일 다운로드</button></div>
     <div class="setting-block"><h3 class="subhead">백업 복원</h3><p class="muted">복원하면 현재 기기에 저장된 신발장을 백업 내용으로 바꿔요.</p>
@@ -645,13 +750,17 @@ function settings(){
       const raw=JSON.parse(await file.text());
       if(!raw||!Array.isArray(raw.categories)||!Array.isArray(raw.shoes)||raw.shoes.length>1000||
          raw.categories.length>100||raw.shoes.some(s=>!s||typeof s.id!=='string'||typeof s.model!=='string'||
-          !Array.isArray(s.entries||[])||!Array.isArray(s.logs||[])||(s.photo&&!photoOk(s.photo))))
+          !Array.isArray(s.entries||[])||!Array.isArray(s.logs||[])||(s.photo&&!photoOk(s.photo))||
+          (s.photos!=null&&(!Array.isArray(s.photos)||s.photos.length>MAX_SHOE_PHOTOS||s.photos.some(p=>!photoOk(p))))||
+          (s.photoAngles!=null&&!Array.isArray(s.photoAngles))))
         throw new Error('shape');
       const ids=new Set();
       for(const s of raw.shoes){if(ids.has(s.id))throw new Error('duplicate');ids.add(s.id);}
       const restored={version:1,categories:raw.categories.filter(c=>c&&typeof c.id==='string'&&typeof c.name==='string'),
         shoes:raw.shoes.map(s=>({...s,category:raw.categories.some(c=>c.id===s.category)?s.category:'daily',
-          photo:photoOk(s.photo)?s.photo:'',baseKm:num(s.baseKm),targetKm:num(s.targetKm),
+          photo:shoePhotos(s)[0]||'',photos:shoePhotos(s),
+          photoAngles:shoePhotos(s).map(p=>photoAngles.includes(s.photoAngles?.[s.photos?.indexOf(p)])?s.photoAngles[s.photos.indexOf(p)]:''),
+          baseKm:num(s.baseKm),targetKm:num(s.targetKm),
           entries:(s.entries||[]).filter(e=>e&&typeof e.date==='string').map(e=>({...e,distance:e.distance==null?undefined:num(e.distance),photo:photoOk(e.photo)?e.photo:''})),
           logs:(s.logs||[]).filter(e=>e&&typeof e.date==='string').map(e=>({...e,photo:photoOk(e.photo)?e.photo:''}))
         }))};
