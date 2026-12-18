@@ -10,14 +10,7 @@ async function imageVariants(image){
   let bitmap;
   try{
     bitmap=await createImageBitmap(await (await fetch(image)).blob());
-    if(bitmap.height>bitmap.width){
-      const canvas=new OffscreenCanvas(bitmap.height,bitmap.width);
-      const ctx=canvas.getContext('2d');
-      ctx.translate(bitmap.height,0);ctx.rotate(Math.PI/2);ctx.drawImage(bitmap,0,0);
-      const crop=new OffscreenCanvas(Math.round(canvas.width*.72),Math.round(canvas.height*.88));
-      crop.getContext('2d').drawImage(canvas,Math.round(canvas.width*.14),Math.round(canvas.height*.06),crop.width,crop.height,0,0,crop.width,crop.height);
-      return [canvas,crop];
-    }
+    // Preserve the original orientation, including portrait photos.
     const crop=new OffscreenCanvas(Math.round(bitmap.width*.82),Math.round(bitmap.height*.82));
     crop.getContext('2d').drawImage(bitmap,Math.round(bitmap.width*.09),Math.round(bitmap.height*.09),crop.width,crop.height,0,0,crop.width,crop.height);
     variants.push(crop);
@@ -73,17 +66,26 @@ self.onmessage=async ({data})=>{
     const totals=new Map([...brands,'unknown brand','no visible logo'].map(label=>[label,0]));
     const perPhoto=[];
     const rank=scores=>[...brands].sort((a,b)=>scores.get(b)-scores.get(a));
+    const supported=scores=>{
+      const [first,second]=rank(scores);
+      const top=scores.get(first)||0, runner=second?scores.get(second)||0:0;
+      const unknown=Math.max(scores.get('unknown brand')||0,scores.get('no visible logo')||0);
+      // Conservative heuristic for a suggestion, not a calibrated probability.
+      return top>0 && top>=runner*1.6 && top>=unknown*1.25 ? first : null;
+    };
     for(let index=0;index<images.length;index++){
       self.postMessage({type:'status',message:'사진 '+(index+1)+' / '+images.length+' 브랜드 비교 중'});
       const scores=await scorePhoto(images[index],brands);
       for(const [key,value] of scores)totals.set(key,totals.get(key)+value);
-      perPhoto.push({index,candidates:rank(scores).slice(0,3)});
+      const brand=supported(scores);
+      perPhoto.push({index,brand,candidates:brand?[brand]:[]});
     }
     const ranked=rank(totals);
-    const votes=perPhoto.filter(p=>p.candidates[0]===ranked[0]).length;
-    const uncertain=Math.max(totals.get('unknown brand'),totals.get('no visible logo'))>totals.get(ranked[0]) || (images.length>1 && votes<=images.length/2);
-    const disagreement=new Set(perPhoto.map(p=>p.candidates[0])).size>1;
-    self.postMessage({type:'result',candidates:ranked.slice(0,5),uncertain,allBrands:ranked,perPhoto,disagreement});
+    const votes=perPhoto.filter(p=>p.brand===ranked[0]).length;
+    const uncertain=supported(totals)!==ranked[0] ||
+      (images.length>1 && (votes<2 || votes<=images.length/2));
+    const disagreement=new Set(perPhoto.map(p=>p.brand).filter(Boolean)).size>1;
+    self.postMessage({type:'result',candidates:uncertain?[]:[ranked[0]],uncertain,perPhoto,disagreement});
   }catch(error){
     const message=String(error?.message||error).replace(/data:[^\s"]+/g,'[사진]').slice(0,400);
     self.postMessage({type:'error',stage,message});

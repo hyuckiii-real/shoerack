@@ -66,8 +66,9 @@ try{
     const image=canvas.toDataURL('image/png');
     worker.postMessage({images:[image,image],brands:['Nike','adidas','Brooks','ASICS'],localRuntime:true});
   }));
-  if(!result.candidates?.length || result.perPhoto?.length!==2)throw new Error('Missing photo candidates');
-  process.stdout.write('Packaged vision worker returned candidates.\n');
+  if(!Array.isArray(result.candidates) || result.candidates.length>1 || result.perPhoto?.length!==2 ||
+     (result.uncertain && result.candidates.length))throw new Error('Invalid confidence result');
+  process.stdout.write('Packaged vision worker returned a candidate or abstained.\n');
 }finally{
   await browser?.close();
   server.close();

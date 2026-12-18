@@ -201,12 +201,12 @@ function shoeForm(id){
         <div class="row"><button class="text-btn" id="makePrimary" type="button">대표 사진으로 지정</button><button class="text-btn" id="clearPhoto" type="button">선택한 사진 삭제</button></div>
         <label class="check-chip"><input id="usePhoto" type="checkbox"> 이 사진을 브랜드 분석에 사용</label>
         <div class="row"><button class="text-btn" id="scanPhoto" type="button">선택한 사진의 라벨 읽기</button></div><span class="hint" id="scanStatus" role="status">신발 안쪽 라벨이나 박스의 영문 모델명을 가까이 찍어 주세요.</span><pre id="scanText" class="notice" hidden></pre>
+        <button class="secondary" id="applyScan" type="button" hidden>라벨 후보 적용</button>
         <button class="secondary" id="visionPhoto" type="button">사진으로 브랜드 후보 찾기 · 실험</button>
-        <span class="hint">선택한 사진들의 로고를 함께 비교해요. 옆면과 다른 각도를 추가하면 결과를 비교할 수 있어요. 처음에 약 150MB 이상의 AI 모델 자료를 내려받아요. 사진은 기기에서 분석해요.</span>
+        <span class="hint">로고가 크게 보이는 옆면과 뒤꿈치 사진을 선택해 주세요. 근거가 약하거나 사진끼리 의견이 다르면 후보를 보류해요. 사진은 기기에서 분석해요.</span>
         <label class="check-chip"><input id="visionAuto" type="checkbox" ${visionAuto?'checked':''}> 다음 사진부터 자동 분석</label>
         <span class="hint" id="visionStatus" role="status"></span><div class="row" id="visionCandidates"></div>
         <details id="visionBreakdown" hidden><summary class="hint">사진별 분석 결과</summary><div id="visionPerPhoto"></div></details>
-        <details id="visionMore" hidden><summary class="hint">브랜드 전체 보기</summary><div class="row" id="visionAllBrands"></div></details>
         <details id="visionDetails" hidden><summary class="hint">분석 오류 자세히</summary><p class="hint" id="visionError"></p></details>
         <details class="lens-panel"><summary>Google 렌즈로 검색하고 결과 대조</summary>
           <p class="hint">선택한 사진을 공유해 Google 렌즈에서 검색해 보세요. 공유 목록에 렌즈가 없으면 Google 포토에서 사진을 열고 렌즈를 선택할 수 있어요.</p>
@@ -254,8 +254,6 @@ function shoeForm(id){
     stopVision();
     form.querySelector('#visionStatus').textContent='';
     form.querySelector('#visionCandidates').replaceChildren();
-    form.querySelector('#visionAllBrands').replaceChildren();
-    form.querySelector('#visionMore').hidden=true;
     form.querySelector('#visionDetails').hidden=true;
     form.querySelector('#visionBreakdown').hidden=true;
     form.querySelector('#visionPerPhoto').replaceChildren();
@@ -271,6 +269,7 @@ function shoeForm(id){
     $('makePrimary').disabled=active===0;
     $('usePhoto').checked=!excluded.has(photos[active]);
     $('scanText').hidden=true;
+    $('applyScan').hidden=true;
     $('scanText').textContent='';
     $('scanStatus').textContent='선택한 사진의 라벨을 읽을 수 있어요.';
     scans.delete(form);
@@ -364,19 +363,15 @@ function shoeForm(id){
         }
         if(data.type==='result'){
           cachedVisionKey=key;cachedVisionResult=data;
-          const choices=data.uncertain?data.allBrands:data.candidates;
-          status.textContent=data.uncertain?'브랜드가 확실하지 않아 전체 후보를 보여드려요. 맞는 브랜드를 선택해 주세요.':'사진과 비슷한 브랜드 후보예요. 맞는 브랜드를 선택해 주세요.';
+          const choices=data.candidates||[];
+          status.textContent=data.uncertain?'브랜드를 판단할 근거가 부족해요. 로고가 선명한 옆면이나 라벨 사진을 추가해 주세요.':'사진과 가장 비슷한 브랜드예요. 실제 로고와 비교해 선택해 주세요.';
           const addBrandChoice=(target,brand)=>{
             const pick=document.createElement('button');
             pick.type='button';pick.className='secondary';pick.textContent=brand;
-            pick.onclick=()=>{form.elements.brand.value=brand;status.textContent=brand+' 브랜드를 선택했어요.';list.replaceChildren();form.querySelector('#visionAllBrands').replaceChildren();form.querySelector('#visionMore').hidden=true;};
+            pick.onclick=()=>{form.elements.brand.value=brand;status.textContent=brand+' 브랜드를 선택했어요.';list.replaceChildren();};
             target.append(pick);
           };
           for(const brand of choices)addBrandChoice(list,brand);
-          if(!data.uncertain && data.allBrands.length>data.candidates.length){
-            for(const brand of data.allBrands)addBrandChoice(form.querySelector('#visionAllBrands'),brand);
-            form.querySelector('#visionMore').hidden=false;
-          }
           if(Array.isArray(data.perPhoto)){
             const breakdown=form.querySelector('#visionPerPhoto');
             for(const item of data.perPhoto){
@@ -384,11 +379,11 @@ function shoeForm(id){
               if(index==null)continue;
               const line=document.createElement('p');
               line.className='hint';
-              line.textContent='사진 '+(index+1)+(angles[index]?' · '+angles[index]:'')+' → '+item.candidates.join(', ');
+              line.textContent='사진 '+(index+1)+(angles[index]?' · '+angles[index]:'')+' → '+(item.brand||'판단 보류');
               breakdown.append(line);
             }
             form.querySelector('#visionBreakdown').hidden=false;
-            if(data.disagreement)status.textContent='사진별 1순위가 달라 전체 점수를 합쳐 후보를 정했어요. 사진별 결과도 확인해 주세요.';
+            if(data.disagreement)status.textContent='사진별 브랜드 후보가 달라요. 로고가 선명한 사진과 라벨을 확인해 주세요.';
           }
         }
     };
@@ -578,6 +573,8 @@ async function scanLabel(image,form){
   if(!image) return;
   const button=form.querySelector('#scanPhoto'), status=form.querySelector('#scanStatus'), output=form.querySelector('#scanText');
   const scan=Symbol();
+  const apply=form.querySelector('#applyScan');
+  apply.hidden=true;
   scans.set(form,scan);
   const current=()=>form.isConnected && scans.get(form)===scan && form.querySelector('#preview').getAttribute('src')===image;
   button.disabled=true;
@@ -604,13 +601,26 @@ async function scanLabel(image,form){
     const raw=(result.data.text||'').trim();
     output.textContent=raw || '읽힌 글자가 없어요.';
     output.hidden=false;
-    const normalize=t=>t.toLowerCase().replace(/[^a-z0-9]/g,'');
-    const text=normalize(raw);
-    const match=models.find(([,model])=>text.includes(normalize(model)));
-    const brand=match?.[0]||brands.find(b=>normalize(b).length>2 && text.includes(normalize(b)));
-    if(brand && !form.elements.brand.value) form.elements.brand.value=brand;
-    if(match && !form.elements.model.value) form.elements.model.value=match[1];
-    status.textContent=match?'모델 후보를 채웠어요. 실제 라벨과 비교해 수정해 주세요.':brand?'브랜드 후보를 찾았어요. 모델명은 직접 확인해 주세요.':'모델 후보를 찾지 못했어요. 읽힌 글자를 확인하고 모델명을 직접 입력해 주세요.';
+    const contains=name=>{
+      const words=name.toLowerCase().match(/[a-z0-9]+/g)||[];
+      return words.length>0 && new RegExp('(^|[^a-z0-9])'+words.join('[^a-z0-9]+')+'(?=$|[^a-z0-9])','i').test(raw);
+    };
+    const matches=models.filter(([,model])=>contains(model));
+    const found=brands.filter(contains);
+    const match=matches.length===1?matches[0]:null;
+    const brand=found.length===1?found[0]:null;
+    const consistent=match && (!brand || brand===match[0]) && found.length<=1;
+    if(consistent || brand){
+      apply.hidden=false;
+      apply.textContent='라벨 후보 적용 · '+[brand||match?.[0],consistent?match[1]:null].filter(Boolean).join(' / ');
+      apply.onclick=()=>{
+        if(!form.elements.brand.value)form.elements.brand.value=brand||match[0];
+        if(consistent && !form.elements.model.value)form.elements.model.value=match[1];
+        status.textContent='빈 항목에 후보를 적용했어요. 실제 라벨과 확인해 주세요.';
+        apply.hidden=true;
+      };
+    }
+    status.textContent=consistent||brand?'라벨에서 후보를 찾았어요. 읽힌 글자를 확인하고 적용해 주세요.':'확실한 후보를 찾지 못했어요. 라벨을 가까이 찍거나 직접 입력해 주세요.';
   }catch{
     if(current()) status.textContent='라벨 읽기를 완료하지 못했어요. 다시 시도하거나 모델명을 직접 입력해 주세요.';
   }finally{
